@@ -58,6 +58,19 @@ uključenog otpornika od 120 Ω.
 
 Masa: OBD 4 ili 5 na DB9 pin 3. Raspored DB9 vrijedi za PCAN-USB.
 
+Boje žica na korištenom kabelu („30CM Male to color bare wire OBD Cable“):
+
+| OBD pin | Boja | Kamo |
+|---|---|---|
+| 3 | ljubičasta | CAN-H, prvi par |
+| 8 | crno-bijela | CAN-L, prvi par |
+| 6 | zelena | CAN-H, drugi par |
+| 14 | zeleno-bijela | CAN-L, drugi par |
+| 4 ili 5 | narančasta ili svijetloplava | masa |
+| **16** | **crvena** | **stalnih 12 V: izoliraj, ne spajaj** |
+
+Boje se razlikuju od proizvođača do proizvođača: prije spajanja multimetrom prozvoni svaki pin.
+
 ```bash
 sudo modprobe can-isotp
 sudo ip link set can0 up type can bitrate 500000
