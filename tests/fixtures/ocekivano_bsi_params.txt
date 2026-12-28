@@ -1,0 +1,507 @@
+--- 21B0
+  VIN = VF3XXXXXXXXXXXXXX
+--- 21B1
+  Switching module under steering wheel = Present
+  Uce can com2000 001 = 0x0
+  Airbag = Present
+  High frequency receiver = ABSENT
+  Passenger biovolume / passenger Vehicle Occupant Classification = ABSENT
+  Engine wiring housing = Present
+  Boot relay unit = ABSENT
+  Pedestrian Impact Detection Unit = ABSENT
+  Rain/brightness sensor = Present
+  Driver's door module = Present
+  Passenger door module = Present
+  Rear left Door Electronics = ABSENT
+  Rear right Door Electronics = ABSENT
+  Electric Steering Lock = ABSENT
+  Built-in systems interface = Present
+  Driver's Seat Control Pad Unit = ABSENT
+  Passenger Seat Control Pad Unit = ABSENT
+  Sliding side doors module = Absent
+  Rear centre seat ECU = Absent
+  Sliding side door modules (left-hand or only) = Absent
+  Rear right seat ECU = ABSENT
+  Rear left seat ECU = ABSENT
+  Right-hand sliding side doors module = Absent
+  Blind spot monitoring unit = Absent
+  Alarm = Present
+  Parking assistance = Present
+  Driving school module = ABSENT
+  Instrument panel = Present
+  Audio equipment (RD4) = Present
+  Overtaking assistance = Absent
+  Lane wandering alert = ABSENT
+  Navigation audio system (RNEG) = Absent
+  Display.A,B,C,D = Present
+  Rev counter control unit = ABSENT
+  Retractable roof = ABSENT
+  Sunroof = ABSENT
+  Sunroof 2 = ABSENT
+  Sunroof 3 = ABSENT
+  Trailer fuse box or vehicle modifier/coachbuilder unit = ABSENT
+  Automatic air conditioning (RFTA) = Present
+  Driver's seat memorizing unit = ABSENT
+  Passenger's seat memory unit = ABSENT
+  Head Up Display = ABSENT
+  CD changer = ABSENT
+  Navigation = ABSENT
+  Hands-free Kit / Portable Unit = ABSENT
+  Trailer fuse box or bodywork conversion unit = ABSENT
+  Diesel fuel additive module = ABSENT
+  Telematic transformation unit = ABSENT
+  Telematic receiver control = ABSENT
+  Rear air conditioning = ABSENT
+  Windscreen wiper = Present
+  Service module = ABSENT
+  Audio amplifier = ABSENT
+  (CC2S / AR2S) type automatic gearbox = ABSENT
+  Alternator-starter or hybrid drive train supervision unit = ABSENT
+  Multiplexed Steering Wheel Angle Sensor = Present
+  Hybrid control ECU 1 = ABSENT
+  Hybrid control ECU 2 = ABSENT
+  Engine management ECU = Present
+  Automatic gearbox / Sequential manual gearbox = ABSENT
+  Automatic gearbox electronic control ECU = ABSENT
+  Valve control unit = ABSENT
+  LPG = ABSENT
+  Anti-lock braking system (ABS) / Electronic stability control (ESP) = Present
+  Deflation detection = Absent
+  Uce can 11 2 bsi 000 = 0x1
+  Variable damping = Absent
+  Suspension = Absent
+  Electric parking brake = Absent
+  Battery monitoring module = Absent
+  Electro-hydraulic power steering (GEP) = Present
+  Remote control cruise control unit (ACC) = Absent
+  Driving headlamps = Absent
+  Pneumatic suspension = Absent
+  Dual-function gyrometer and accelerometer sensor = Present
+  Active damper electronic unit = ABSENT
+  Vehicle network voltage retention control unit = ABSENT
+  Hybrid mode selector / Anti-slip selection dial = ABSENT
+  Network isolation unit or drive train interface ECU = ABSENT
+  Left headlamp beam level corrector = Absent
+  Additional heating = ABSENT
+  Motorised Boot Unit = Absent
+  Rear suspension movement measurement ECU = Absent
+  Stolen vehicle location control unit = ABSENT
+--- 21B2
+  Type of locking = 0x4
+  Presence and type of sunroof/Retractable roof = Without sunroof
+  Origin of water in fuel information = Engine management ECU
+  Type of alarm = No alarm
+  Presence and type of cruise control = Absent
+  Type of sunshine sensor = 0x3
+  Type of air mixing = 0x2
+  Type of air distribution = 0x2
+  Type of additional heating = Heating resistors (1000 watts)
+  Air conditioning compressor drive ratio = 1.28
+  Type of parking assistance = Rear
+  Type of tyre deflection detection = Absent
+  Presence and type of blown air sensor = 0x2
+  Type of fuel cap presence detection = 0x2
+  Control of the diesel additive pump = 0x2
+  Type of alternator = Standard
+  Overspeed warning for countries of the Arabian Peninsula = Absent
+  Memorising of the driving position on the passenger side = Absent
+  Automatic gearbox option = Absent
+  Brightness sensor option = Absent
+  Rain sensor option = Present
+  Type of driving = NO
+  Headlamp washer option = Absent
+  Fuel type = Diesel
+  Automatic lighting of the instrument panel and the multifunction screen depending on the level of outside brightness = Inactive
+  Automatic switching on of the hazard lights in the event of an impact option = Absent
+  Timed lighting and extension of the lamps = Present
+  Boot opening by high frequency remote control = Present
+  Variable damping suspension option = Absent
+  Switching on of the hazard warning lights on sharp deceleration = Present
+  Presence of front foglamps = Yes
+  Separate oil temperature sensor = Present
+  Navigation audio system (RNEG) = NO
+  Water in diesel sensor = Present
+  Multiplexed electric mirrors which fold back = Yes
+  Presence of the air pump = NO
+  Indexed mirrors for reverse gear = NO
+  Multifunction screen = Present
+  Child safety type = MECHANICAL
+  Passenger's door lock = Absent
+  Switching on of the hazard lights when the emergency call button is pressed = Inactive
+  Memorising of the driving position on the driver's side = Absent
+  Trailer relay unit /coach builder transformer unit (BTC) = NO
+  Presence of pollutants sensor = NO
+  Presence of a humidity sensor in the passenger compartment = NO
+  Origin of the "Oil temperature" information = Engine wiring housing
+  Presence of parking assistance button = Yes
+  Parking assistance with visual information = Yes
+  Parking assistance with audible information = Yes
+  Presence of measurement of space available button = NO
+  Presence of the available space measurement warning light = NO
+--- 21B3
+  Tank capacity = 65 L
+  Gauge resistance, tank empty = 350 Ω
+  Gauge resistance, tank full = 50 Ω
+  Fuel gauge pattern- alert level = 7 L
+  Fuel gauge law = Law N°1
+  Engine oil gauging table selection = 0x6
+--- 21B4
+  Duravmaint 000 = 12 month
+  First maintenance threshold = 0 km
+  Duration before first service = 10000 km
+  Duration before first service = 6 month
+--- 21B5
+  raspored nepoznat, sirovo: 00 fa 00 00 00 00 06
+--- 21B9
+  Vehicle type = 13057
+  Type of front lighting = 0x8
+  Type of daytime running lamps = No daytime running lamps
+  Number of seat belt not fastened switches = 2
+  Correction of the difference between the cruise control speed and the speedometer speed = 2 km/h
+  Type of selective unlocking = Simultaneous unlocking of all of the doors
+  Time of response from the engine ECU to the BSI when starting the vehicle speed control = 0.6 ms
+  Type of climate = Cold (-25°C - +37 °C)
+  Battery charge estimate function = Present, done by the battery charge status unit
+  Type of motorised tailgate = No motorised tailgate
+  Type of cornering lighting = No special lighting
+  Presence of a secondary electric brake = NO
+  Origin of oil level information = Engine wiring housing
+  Electric adjustment of the rear seats = NO
+  Welcome function for the driver = NO
+  Origin of the oil pressure information = Engine wiring housing
+  Electric windows and sunroof safety auto-reverse function = Present on all accesses
+  Presence of front passenger detection area = Present
+  Electric rear blind = NO
+  Driver's seat belt not fastened detection = NO
+  Front passenger's seat belt not fastened detection = NO
+  Presence of a brightness/rain sensor with variable speed wipers = Yes
+  Power steering warning (red warning light) = Yes
+  Power steering warning (orange warning light) = NO
+  Lane departure warning system option = Absent
+  Presence of a four position lighting stalk = NO
+  Presence of a stalk with one-touch automatic wiper activation = NO
+  Activation of automatic headlamp illumination by personalisation menu = Yes
+  Presence of a third button on the high frequency remote control for illuminating headlamps = NO
+  Presence of a fuel pump = NO
+  Lighting of the day running lamps by default = Yes
+  Simultaneous lighting of the day running lamps and sidelamps = Yes
+  Boot wiring housing = NO
+  Presence of a multiplexed sunroof = Yes
+  Presence of parking lights = NO
+  Opening of the rear screen using the high frequency remote control option = NO
+  Presence of an electrically-controlled fuel filler flap = NO
+  Presence of height adjusters for the headlamps = NO
+  Head up display system = NO
+  Presence of mobile rear deflector = NO
+  Rear middle passenger's seat belt not fastened detection = NO
+  Rear left passenger's seat belt not fastened detection = NO
+  Rear RH passenger's seat belt not fastened detection = NO
+  Audio amplification and equaliser = NO
+  Presence of the interior ambient lighting unit = NO
+  Parking assistance audible warning emitted by the switching module under the steering wheel = NO
+  Displaying of the fuel consumption without the extra consumption due to particle filter regeneration = NO
+  Display of the rear seat belt reminder warning when a rear door is opened or when the ignition is switched on = NO
+  Braking maintained (by the ESP) for 2 seconds when performing a hill start = NO
+  Type of alarm assembly = Factory fitted alarm
+  Heated seats = NO
+  Air conditioning pressure sensor = 30 bar pressure sensor
+  Presence of a specific high frequency receiver (Japan) = NO
+  Presence of a Built-in Hydraulic Interface (BHI) = NO
+  Presence of power steering = Yes
+--- 21BA
+  LIN additive ECU/pump assembly = ABSENT
+  Interior ambiance lighting control unit = ABSENT
+  Battery charge status unit = Present
+  Not Fastened warning light (TNB) = ABSENT
+  Controlled air inlet module = ABSENT
+  Siren = ABSENT
+  Ultrasonic module = ABSENT
+  Diag code bluetooth lighting memory door = 0x0
+  Driver's one-touch electric window = ABSENT
+  Passenger's one-touch electric window = ABSENT
+  Rear left one-touch electric window = ABSENT
+  Rear right one-touch electric window = ABSENT
+  First row sunroof = ABSENT
+--- 21BD
+  Presence of rear screen wiping in reverse gear = NO
+  Presence of a RD4 audio system = Yes
+  Presence of a hands-free kit = NO
+  Presence of a CD changer = NO
+  Presence of massaging front seats = NO
+--- 21C0
+  Condition maintain network can ls = 0
+  Condition wakeup network can ls 2 = 0
+  Time elapsed with generator not operating = 0 s
+  Time elapsed with generator operating = 26 s
+  Battery voltage = 12.8 V
+  Alternator excitation voltage = 0 V
+  Level load shedding = 12
+  Configuration of the vehicle's electrical system = Customer mode
+  Status of the power train = Cut or stalled
+  Main status of the electrical system = Off
+  Number of BSI software resets = 0
+  Number of BSI Hardware Resets = 58
+  Engine start request = NO
+  Positive ignition on information sent to the Engine Relay Unit = 0x2
+  Model life mode = Armed
+  Level of electrical load reduction = 0
+  Request for regulation of the generation of electrical energy = Normal
+  Protected battery voltage = 12.8 V
+  Physical position of the park shunt = Customer mode
+  Status of the electrical network at generator not operating = 0x3
+  Rear window switch supply = Inactive
+  Engine running output (heated seats) = Inactive
+  Status of the economy mode = Inactive
+  Ignition positive = Inactive
+  Fuel pump cut-off control = Inactive
+  Air pump control = Inactive
+  Key in starter position = NO
+  Power supply to the sunroof or blind switch = Inactive
+  Status of the BSI memory following downloading = OK
+  Front electric window switches supply = Not controlled
+  Starter control command by the built-in systems interface = Inactive
+  Request for the generation of electrical energy = NO
+  Emergency mode of the vehicle's electrical system = Active
+  Status of the electrical network at generator operating = Damaged
+  Particle emission filter regeneration assistance request = Not authorised
+  Status of the sensitive power-consuming equipment = Active
+  Coherence of the battery voltage = No fault
+  Forced recharging of the battery = Active
+--- 21C1
+  Air conditioning evaporator temperature sensor input = 9.3 °C
+  Additional resistors PTC1 and PTC2 control = No control
+  Air conditioning blower unit command by the CAN = 0 %
+  Fan assembly control via the CAN = 0 %
+  Air conditioning operating mode = Automatic comfort
+  Displayed blower reference value = 0x5
+  Air con compressor command = Inactive
+  Compressor authorisation output control = Inactive
+  Air conditioning compressor request = Inactive
+  User request to start the air conditioning = Active
+  Engine coolant safety device = Inactive
+  Evaporator icing-up safety status = Inactive
+  Compressor authorisation information = Inactive
+  Config flag 12 = 0x0
+  High pressure safety = Inactive
+  Low pressure safety = Inactive
+  Engine speed safety device = Inactive
+--- 21C2
+  Electric secondary brake status = Released
+  Cruise control/speed limiter: Status of the selection = None
+  Automatic gearbox lever position (if fitted as an option) = Parking
+  Cruise control or speed limiter : Status of the speed = 0x3
+  CDS/ESP inhibition request = NO
+  Cruise control/speed limiter: Operation request = NO
+  Request for automatic gearbox snow mode = NO
+  Request for automatic gearbox sport mode = NO
+  Sport suspension request = NO
+  Cruise control/speed limiter: Speed request + = NO
+  Cruise control/speed limiter: Speed request - = NO
+  Parking brake engaged = Yes
+  Brake pedal pressed = NO
+  Cruise control/speed limiter: Activation status = Inactive
+  Reverse gear information = NO
+  Front left seat belt fastened = NO
+  Front right seat belt fastened = NO
+  Child lock activation request = Inactive
+  Rear left seat belt fastened = Yes
+  Rear right seat belt fastened = Yes
+  Rear central seat belt fastened = Yes
+  Right-hand side child lock = Inactive
+  Left-hand side child lock = Inactive
+  Cruise control/speed limiter: status of the "Cancel/Resume" button = Inactive
+  Status of the driver's seat belt = Not fastened
+  Diagnostics of the P/N switch (automatic gearbox) or Status of starting authorisation (Controlled gearbox) = Fault on the park/neutral switch or starting prohibited
+  Config flag 59 = 0x1
+  Config flag 60 = 0x1
+  Config flag 61 = 0x1
+  Config flag 62 = 0x0
+  Config flag 63 = 0x1
+  Available space measuring function activation request = NO
+--- 21C5
+  Front courtesy lamp lighting control = 0 %
+  Rear courtesy lamp lighting control = 0 %
+  Control of lighting of the interior controls and displays = 0 %
+  Front door sills lighting control = 0 %
+  Boot light control = 0 %
+  Rear door sills lighting control = 0 %
+  Intensity fog light front left = 0
+  Front right-hand foglamp lighting control = 0 %
+  Rear door sills lighting control = Inactive
+  Rear fog lamps control = Inactive
+  Front fog lamps control = Inactive
+  Vehicle and trailer RH indicator illumination control = NO
+  Vehicle and trailer left direction indicators lighting control = NO
+  Boot light control = Inactive
+  Horn control = NO
+  Check on dipped lights = Inactive
+  Check the main beam lights = Inactive
+  Request to turn the courtesy light on = NO
+  Headlamp flash request = NO
+  Request for horns = NO
+  RH indicator illumination request = NO
+  LH indicator illumination request = NO
+  Request to switch on the dipped headlamps = NO
+  Hazard warning lamps lighting request = NO
+  Request to switch on the side lights = NO
+  Dipped headlamps/main beam headlamps inversion = NO
+  Automatic lighting mode = Inactive
+  Config flag 45 = 0x0
+  Vehicle and trailer right-hand sidelamps lighting control = Inactive
+  Vehicle and trailer left-hand sidelamps lighting control = Inactive
+  Command for lighting of reversing lamps = NO
+  Command for lighting of stoplamps = NO
+  Control of the right-hand static directional light = Inactive
+  Control of the left-hand static directional light = Inactive
+  Control of the dedicated front daytime-running lamps (21 W part of the 5/ W double filament bulbs) or of headlamp wash = Inactive
+  Lighting control of the number plates = Inactive
+--- 21C6
+  Detection of violation of interior protection = NO
+  Interior protection deactivation request = NO
+--- 21C7
+  Transponder key number learned = 0x2
+  Number of high frequency remote control commands learned = 0x2
+  Number of attempts to authenticate the transponder = 1
+  Number of attempts to identify the transponder = 1
+  Transponder antiscanning = Inactive
+  Remote control 1 synchronised = NO
+  Remote control 2 synchronised = NO
+  Remote control 3 synchronised = NO
+  Remote control 4 synchronised = NO
+  Remote control 5 synchronised = NO
+  Engine control unit locked = Yes
+  Transponder label recognised = NO
+  Remote desynchronised high frequency control = NO
+  BSI matched to the engine management ECU = Yes
+  BSI ready for programming = NO
+  BSI in Anti-Scanning mode = NO
+  BSI with no engine immobiliser code (coded engine immobiliser) = NO
+  Presence of the key = NO
+  High frequency remote control battery flat = NO
+  Sending of encrypted data to the engine ECU = Yes
+--- 21C8
+  Reason for the locking of the vehicle = Not defined
+  Vehicle locking status = Unlocked
+  Bonnet = Closed
+  Tailgate /boot = Closed
+  Locks locking control = Inactive
+  Lock unlocking control = Inactive
+  Control of deadlocking of the front or cab door locks = Inactive
+  Boot opening command = Inactive
+  Rear right-hand door = Closed
+  Rear left-hand door = Closed
+  Front right-hand door = Closed
+  Front left-hand door = Closed
+  Request to open the boot = Closed
+  Thermal protection of the locks = Inactive
+  Fuel filler flap = Closed
+  Information 2 on the status of the right-hand front lock = Yes
+  Information 2 on the status of the left-hand front lock = NO
+  Control of deadlocking of the rear doors or of the load zone or activation of the child safety = Inactive
+  Child lock activation request = NO
+  Child lock deactivation request = NO
+  Rear screen opening command = Inactive
+  Request for opening of the rear screen = NO
+  Rear screen open = Closed
+  High frequency remote control: reception of an unidentified message = NO
+  High frequency remote control: reception of an identified message = NO
+  High frequency remote control: press on button 1 = NO
+  High frequency remote control: press on button 2 = NO
+  High frequency remote control: extended press = NO
+  Information 3 on the status of the right-hand front lock = Yes
+  Information 3 on the status of the left-hand front lock = Yes
+  High frequency remote control: press on button 3 = NO
+  High frequency remote control: press on button 4 = NO
+--- 21C9
+  Mileage of the last reset = 208628 km
+  Fuel level measured = 21.25 L
+  Average fuel level = 21.34 L
+  Fuel level displayed = 18.55 L
+  Mileage before servicing = 680 km
+  Impedance of the fuel gauge = 215 Ω
+  Duration since the last zero reset = 160 day
+  Number of days remaining before maintenance = 205 day
+  Oil level after filtering = 97 %
+  Measured oil level = nema podatka
+  Exterior temperature = 8.5 °C
+  Engine coolant temperature = 20 °C
+  Engine oil temperature = 26 °C
+  Number of services performed = 19
+  Engine coolant level warning = Inactive
+  Oil pressure warning = Active
+  Water in diesel = NO
+  Low screenwash level = NO
+  Low brake fluid level warning = NO
+  After sales zero reset of the distance recorder = Carried out
+  Mileage before service indication = Hotter
+  Number of days remaining before service indication = Hotter
+--- 21CA
+  Total distance covered = 217943.1 km
+  Current consumption = nema podatka
+  Average consumption for the journey = 8.3 L/100 Kms
+  Consumption evened out = 7.2 L/100 Kms
+--- 21CB
+  Battery charge fault display = Inactive
+  Seat belt not fastened warning light control = Inactive
+  Control for switching off CDS (ESP)warning light = Inactive
+--- 21CC
+  Rear RH window control = Inactive
+  Rear LH window control = Inactive
+  Rear right electric window lowering control = Inactive
+  Rear left electric window lowering control = Inactive
+  Rear window switch supply = Inactive
+--- 21CD
+  Wiping request sent by the rain sensor = None
+  Windscreen wiping control = 0x2
+  Windscreen wiper command (By LIN network) = Parking position
+  Windscreen wiping speed controlled by the rain sensor = Speed 0
+  De-icing control = Inactive
+  Rear screen wipe command = NO
+  Rear screen washing control = Inactive
+  Windscreen washing control = Inactive
+  Control of headlamp wash or of engine running output = Inactive
+  Request to wipe the rear screen = NO
+  High speed wiping request = Inactive
+  Low speed wiping request = Inactive
+  Request for de-icing = Inactive
+  Rear screen washing request = Inactive
+  Request for windscreen washer = Inactive
+  Rear windscreen wiper fixed stop information = NO
+  Windscreen wiper fixed stop information = Yes
+  Automatic wipe mode = Inactive
+--- 21D2
+  Key in starter position = Unknown
+  Gear lever in P or Neutral = Unknown
+--- 21D3
+  Brake pedal = Released
+  Trailer present = NO
+--- tablica (servis 35)
+  b0: 75b08000000111000102030405060708090a0b0c0d0e0f10259a
+  b0: 75b0800000021111ff0101020304050607084d4e4f5051ffe281
+  b0: 75b08000000311026b74adb5bcc3c4c5c6c7d0dae7ebecf10453
+  b0: 75b08000000411070a0b0c0d12222d3132333c4449555b69180b
+  b0: 75b080000005117073787e919daab1b7b9c0c2cdcfd4d5f468fc
+  b0: 75b08000000611f5ff03010203052c33ff0400050e0fff053422
+  b0: 75b08000000711010d121314180409151617ff0951131419c0c8
+  b0: 75b080000008112d626d7584868701060d0e10151c2223251d28
+  b0: 75b08000000911292b2c2e31323335393c3d3e3f41424450ab7f
+  b0: 75b08000000a1152535b5c5d636566676f718288899293942a5a
+  b0: 75b0ff00000b11ff0a0001020304050607ff0d0102030405535f
+  c0: 75c08000000111002c473f4015162528292a3335363738429f0b
+  c0: 75c080000002114345494a01050c0f21232f303132343b3c1e2f
+  c0: 75c080000003113e41444648ff01051415161718000103042c78
+  c0: 75c080000004110708090c0d0e10ff023031393a020304053c2c
+  c0: 75c0800000051108090a191a1c1d2324262728292c2d3237591e
+  c0: 75c08000000611383b3c3d3e3f46ff0512343d3e3f4044452c97
+  c0: 75c08000000711090c0d0f10111314161c2021222324252696d5
+  c0: 75c08000000811282a2d37384142494a4b4cff060406ff075014
+  c0: 75c080000009110f10292a000406080a0c0d0e14161a1c1e9509
+  c0: 75c08000000a11202328ff084c26030405060708090a0b0c0b39
+  c0: 75c08000000b11111f202d2e2f31323334353a3b3c3d3e40e96d
+  c0: 75c08000000c11414243ff093e1e2b2c2e303f411b1c2324d51b
+  c0: 75c08000000d11262d0002141f31424344ff0a08010409ff46fe
+  c0: 75c08000000e110b0e1b1eff0c000103040fff0d0f2b2c2da5e4
+  c0: 75c0ff00000f0e03070b0c0d1113141516171a1b1e4022
+  d0: 75d0ff00000107020001ff030506b781
+
+Raspored pogođen za 19 od 20 promjenjivih zona.

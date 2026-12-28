@@ -1,0 +1,15 @@
+build/
+CMakeLists.txt.user
+__pycache__/
+
+# Vanjski repozitorij, treba samo za tools/export_psa_re.py
+PSA-RE/
+
+# Snimke iz auta mogu sadržavati VIN; u repozitorij idu samo očišćene, u tests/fixtures/
+*.candump
+candump-*.log
+bsi*.json
+!/data/bsi_params.json
+!/tests/fixtures/*.json
+greske.jsonl
+/*.csv
