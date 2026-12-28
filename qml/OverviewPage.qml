@@ -34,6 +34,7 @@ Item {
         id: grid
         readonly property int columns: Math.max(1, Math.floor(width / 230))
         anchors { fill: parent; margins: 12 }
+        visible: count > 0   // prazan bi prekrio upute i hvatao klikove
         clip: true
         model: filter
         cellWidth: width / columns
