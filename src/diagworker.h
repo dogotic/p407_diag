@@ -32,6 +32,11 @@ public slots:
     void setFocusZone(const QString &zone);  // prazno = sve zone
     void readFaults();      // računala s kojima je sesija već poznata
     void scan();            // sva računala na ovom paru pinova
+    void readEcu(quint32 req);      // broj dijela i greške jednog računala
+    // Čitaj žive zone jednog računala dok traje; BSI-jeve zone za to vrijeme miruju.
+    // token se vraća u signalima, da se zakašnjeli signal prošlog čitanja može odbaciti.
+    void watch(quint32 req, int token);
+    void unwatch();
     void stop();
 
 signals:
@@ -42,6 +47,8 @@ signals:
     void faultsDone();      // kraj čitanja grešaka ili skeniranja
     void lost();            // BSI više ne odgovara
     void liveDiagChanged(bool on);
+    void watchStatus(int token, int level, const QString &text);
+    void watchEnded(int token, const QString &why);     // samo kad čitanje stane samo od sebe
 
 private:
     enum Mode { Off, Bsi, Engine };
@@ -53,6 +60,20 @@ private:
         bool open = false;
         QMap<QString, QByteArray> zones;  // zona -> zahtjev na koji odgovara
         QStringList order;
+        int next = 0;
+        int timeouts = 0;
+        qint64 retryAt = 0;
+    };
+
+    struct WatchZone { QString id; QByteArray req; int timeouts = 0; };
+    struct Watch {
+        ScanTarget target;
+        int token = 0;
+        KwpLink link;
+        QByteArray session;               // prazno = sesija nije otvorena
+        bool planned = false;
+        ZonePlan plan;
+        QList<WatchZone> zones;
         int next = 0;
         int timeouts = 0;
         qint64 retryAt = 0;
@@ -71,6 +92,10 @@ private:
     void readEngineFaults();
     int stepScan();
     EcuReport scanOne(const ScanTarget &t);
+    int stepWatch();
+    bool openWatch();              // false = čeka ponovni pokušaj ili je čitanje završeno
+    void closeWatch();             // zatvara samo sesiju; čitanje je poslije ponovo otvori
+    void endWatch(const QString &why);
     void readReport(KwpLink &link, bool uds, EcuReport &out);
     EcuReport blankReport(quint32 req) const;
     void abortFaults(const QString &why);
@@ -112,4 +137,6 @@ private:
     bool m_live = false;
     std::vector<std::unique_ptr<Session>> m_sessions;
     size_t m_sessionIndex = 0;
+
+    std::unique_ptr<Watch> m_watch;
 };

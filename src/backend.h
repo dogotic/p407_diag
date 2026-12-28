@@ -34,6 +34,10 @@ class Backend : public QObject
     Q_PROPERTY(QString faultsError READ faultsError NOTIFY faultsChanged)
     Q_PROPERTY(bool readingFaults READ readingFaults NOTIFY faultsChanged)
     Q_PROPERTY(QString scanText READ scanText NOTIFY faultsChanged)
+    // Računalo čije se žive zone upravo čitaju (0 = nijedno) i poruka o zadnjem čitanju
+    Q_PROPERTY(int watchedEcu READ watchedEcu NOTIFY watchChanged)
+    Q_PROPERTY(int watchLevel READ watchLevel NOTIFY watchChanged)
+    Q_PROPERTY(QString watchText READ watchText NOTIFY watchChanged)
     Q_PROPERTY(QString recordingPath READ recordingPath NOTIFY recordingChanged)
     Q_PROPERTY(QString recordingError READ recordingError NOTIFY recordingChanged)
 public:
@@ -56,6 +60,9 @@ public:
     bool readingFaults() const { return m_reading > 0; }
     QString scanText() const { return m_bsi.scan.isEmpty() || m_is.scan.isEmpty() ? m_bsi.scan + m_is.scan
                                                                                 : m_bsi.scan + "  ·  " + m_is.scan; }
+    int watchedEcu() const { return int(m_watched); }
+    int watchLevel() const { return m_watchLevel; }
+    QString watchText() const { return m_watchText; }
     QString recordingPath() const { return m_csv.isOpen() ? m_csv.fileName() : QString(); }
     QString recordingError() const { return m_csvError; }
 
@@ -69,6 +76,12 @@ public:
     Q_INVOKABLE void setFocusGroup(const QString &group);
     Q_INVOKABLE void readFaults();
     Q_INVOKABLE void scan();
+    Q_INVOKABLE void readEcu(int req);
+    Q_INVOKABLE void watchEcu(int req);
+    Q_INVOKABLE void stopWatching();
+    // Grupa parametara računala; završava s "/" kad ih ima više (BSI).
+    Q_INVOKABLE QString ecuGroup(int req) const;
+    Q_INVOKABLE bool hasLiveData(int req) const;
     Q_INVOKABLE void setPinned(const QString &key, bool on);
     Q_INVOKABLE void setCharted(const QString &key, bool on);
     Q_INVOKABLE void addMark(const QString &text);
@@ -85,6 +98,7 @@ signals:
     void groupsChanged();
     void faultsChanged();
     void recordingChanged();
+    void watchChanged();
 
 private:
     explicit Backend(QObject *parent = nullptr);
@@ -109,6 +123,7 @@ private:
     void onDetected(const QString &isIface, const QString &bsiIface, const QString &hint);
     void startReading(void (DiagWorker::*what)());
     void endReading(Link &link);
+    void setWatch(quint32 req, int level, const QString &text);
     void onValues(const QList<Value> &values);
     void onReport(const EcuReport &report);
     void writeCsv(const QDateTime &t, const Value &v);
@@ -138,6 +153,9 @@ private:
     int m_reading = 0;
     QMap<quint32, QString> m_absent;
     FaultHistory m_faultHistory;
+    quint32 m_watched = 0;
+    int m_watchToken = 0, m_watchLevel = 0;
+    QString m_watchText;
     QFile m_csv;
     QString m_csvError;
 };

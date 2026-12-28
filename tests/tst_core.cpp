@@ -55,6 +55,42 @@ private slots:
             QCOMPARE(got[i], expected[i]);
     }
 
+    void ecuZones()
+    {
+        int layouts = 0;
+        for (const auto &t : m_dec.targets()) {
+            for (const auto &m : m_dec.models(t.req)) {
+                for (const auto &zone : m.zones) {
+                    for (const auto &l : zone) {
+                        ++layouts;
+                        for (const auto &p : l.params)
+                            QVERIFY2(p.end <= l.length * 8 && p.start < p.end, qPrintable(t.name + ' ' + p.name));
+                    }
+                }
+            }
+        }
+        QVERIFY(layouts > 100);
+
+        // Klima D2_V1: vrijedi raspored za 407 (18 bajtova), ne onaj drugih auta (17).
+        auto plan = m_dec.planZones(0x76D, {{hx("2180"), hx("6180961111222200009664953580")}});
+        QVERIFY(plan.exact);
+        QCOMPARE(plan.zones["c0"].size(), 1);
+        QCOMPARE(plan.zones["c0"][0].length, 18);
+
+        // Motor iz ovog auta je na popisu, ABS nije: tada odlučuje duljina, inače ostaje sirovo.
+        plan = m_dec.planZones(0x6A8, {{hx("21fe"), hx("61fe") + QByteArray(21, 0) + hx("672056")}});
+        QVERIFY(plan.exact);
+        plan = m_dec.planZones(0x6AD, {{hx("21fe"), hx("61fe") + QByteArray(21, 0) + hx("645657")}});
+        QVERIFY(!plan.exact);
+        QCOMPARE(plan.software, "645657");
+        const auto v = Decoder::decodeZone(0x6AD, plan, "c0", hx("000100020003000400") + hx("7b0000000000"));
+        QCOMPARE(v[0].text, "0.01");
+        QCOMPARE(v[5].text, "12.3");
+        const auto raw = Decoder::decodeZone(0x6AD, plan, "c0", hx("0102"));
+        QCOMPARE(raw.size(), 1);
+        QCOMPARE(raw[0].text, "01 02");
+    }
+
     void unknownLayoutStaysRaw()
     {
         Decoder d(DATA_DIR);

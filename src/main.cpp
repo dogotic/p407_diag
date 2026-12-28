@@ -26,6 +26,8 @@ int main(int argc, char *argv[])
         {"faults", "Pročitaj greške nakon spajanja."},
         {"scan", "Skeniraj sva računala nakon spajanja."},
         {"diag", "Na 6/14 uključi dijagnostičke zone (auto mora stajati)."},
+        {"ecu", "Nakon spajanja otvori računalo i čitaj ga uživo, npr. 6A8 za motor.", "adresa"},
+        {"ecu-view", "Prikaz računala: 0 greške, 1 vrijednosti, 2 graf.", "broj", "1"},
         {"page", "Početna stranica, 0-4.", "broj", "0"},
         {"screenshot", "Spremi sliku prozora i izađi.", "datoteka"},
         {"screenshot-delay", "Čekanje prije slike, ms.", "ms", "5000"},
@@ -43,6 +45,8 @@ int main(int argc, char *argv[])
         {"startFaults", cli.isSet("faults")},
         {"startScan", cli.isSet("scan")},
         {"startDiag", cli.isSet("diag")},
+        {"startEcu", cli.value("ecu").toInt(nullptr, 16)},
+        {"startEcuView", cli.value("ecu-view").toInt()},
         {"startPage", cli.value("page").toInt()},
     });
     engine.loadFromModule("P407", "Main");

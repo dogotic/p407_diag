@@ -128,7 +128,8 @@ ParameterFilter::ParameterFilter(QObject *parent) : QSortFilterProxyModel(parent
 bool ParameterFilter::filterAcceptsRow(int row, const QModelIndex &parent) const
 {
     const auto idx = sourceModel()->index(row, 0, parent);
-    if (!m_group.isEmpty() && idx.data(ParameterModel::GroupRole).toString() != m_group)
+    const QString group = idx.data(ParameterModel::GroupRole).toString();
+    if (!m_group.isEmpty() && (m_group.endsWith('/') ? !group.startsWith(m_group) : group != m_group))
         return false;
     if (m_changedOnly && idx.data(ParameterModel::ChangesRole).toInt() == 0)
         return false;

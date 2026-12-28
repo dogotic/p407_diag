@@ -13,6 +13,7 @@ biti na popisu dopuštenih (`KwpLink::isReadOnly`), sve ostalo se odbija prije s
 - oko 460 parametara BSI-a uživo: napajanje, vrata, svjetla, gorivo, temperature, servis, ključevi…
 - promet s CAN IS: okretaji, brzina, kotači, kočnice i ostali signali, samo slušanjem
 - skeniranje do 26 računala: broj dijela i greške, uz povijest (što je novo, a što nestalo)
+- odabir računala s popisa: čitanje njegovih grešaka, vrijednosti uživo i graf (motor, ABS, klima, airbag…)
 - zapis promjena s vlastitim oznakama, npr. „upalio kratka svjetla“
 - graf zadnjih sat vremena i snimanje u CSV
 - automatsko prepoznavanje na kojim si pinovima, s jednim ili dva CAN adaptera
@@ -29,6 +30,7 @@ biti na popisu dopuštenih (`KwpLink::isReadOnly`), sve ostalo se odbija prije s
 | Slušanje CAN IS | na snimci iz auta |
 | Automatsko prepoznavanje, skeniranje, dva adaptera | samo na virtualnom CAN-u |
 | Dijagnostičke zone motora i ABS-a | samo na virtualnom CAN-u |
+| Vrijednosti uživo ostalih računala | samo na virtualnom CAN-u |
 
 Rađeno za jedan auto: BSI 9664058780, motor Delphi DCM3.4, ABS Bosch ESP 8.1. Na drugim PSA autima iz
 tog doba (AEE2004) dio će možda raditi, ali nije isprobano. Raspored parametara čita se iz samog
@@ -96,7 +98,12 @@ drugi par i aplikacija će ga sama naći; s dva rade oba para odjednom, svejedno
 | Parametri | sve vrijednosti s tražilicom; „Čitaj samo ovu grupu“ ubrzava osvježavanje |
 | Promjene | što se kada promijenilo, uz vlastite oznake |
 | Graf | jedan graf po mjerenju; dodaješ ih znakom ∿ na stranici Parametri |
-| Računala i greške | skeniranje i zadnje poznato stanje svakog računala |
+| Računala i greške | skeniranje; za odabrano računalo greške, vrijednosti uživo i graf |
+
+**Vrijednosti uživo.** Raspored podataka ovisi o softveru računala. Ako je broj softvera na popisu,
+vrijednosti se čitaju po njegovu rasporedu. Ako nije, raspored se bira po duljini odgovora, a aplikacija
+upozori da vrijednosti nisu potvrđene; što se ni tako ne poklapa, prikazuje se sirovo. Uživo se čita
+jedno po jedno računalo. Dok se čita računalo na 3/8, podaci BSI-a miruju.
 
 Opcije naredbenog retka: `./build/p407 --help`.
 
@@ -147,6 +154,7 @@ podataka (uz Python paket PyYAML):
 ```bash
 git clone https://github.com/prototux/PSA-RE
 python3 tools/export_psa_re.py PSA-RE data
+python3 tools/export_ecu_zones.py PSA-RE data
 python3 tools/export_live_params.py tools/reader.py data/live_params.json
 ```
 

@@ -13,6 +13,8 @@ ApplicationWindow {
     property bool startScan: false
     property bool startDiag: false
     property int startPage: 0
+    property int startEcu: 0
+    property int startEcuView: 1
 
     width: 1180
     height: 760
@@ -65,8 +67,8 @@ ApplicationWindow {
             OverviewPage { mode: bar.mode; iface: bar.iface; problem: bar.problem }
             ParametersPage { active: tabs.currentIndex === 1 }
             ChangesPage { }
-            ChartPage { active: tabs.currentIndex === 3 }
-            FaultsPage { }
+            ChartList { active: tabs.currentIndex === 3 }
+            EcusPage { id: ecus; active: tabs.currentIndex === 4 }
         }
     }
 
@@ -87,6 +89,10 @@ ApplicationWindow {
                 Backend.scan()
             else if (root.startFaults)
                 Backend.readFaults()
+            if (root.startEcu) {
+                tabs.currentIndex = 4
+                ecus.open(root.startEcu, root.startEcuView)
+            }
             root.startDiag = root.startScan = root.startFaults = false
         }
     }

@@ -72,6 +72,7 @@ class ParameterFilter : public QSortFilterProxyModel
 public:
     explicit ParameterFilter(QObject *parent = nullptr);
     void setSearch(const QString &s) { apply(m_search, s.trimmed()); }
+    // "BSI/c9" je jedna grupa, "BSI/" sve koje tako počinju
     void setGroup(const QString &s) { apply(m_group, s); }
     void setChangedOnly(bool on) { apply(m_changedOnly, on); }
     void setPinnedOnly(bool on) { apply(m_pinnedOnly, on); }

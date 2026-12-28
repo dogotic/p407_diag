@@ -78,6 +78,8 @@ void DiagWorker::stop()
     m_timer.stop();
     m_abort = false;  // zatvaranje sesije mora proći
     closeSessions();
+    closeWatch();
+    m_watch.reset();
     if (m_bsiOpen)
         m_bsi.ask(cmd("1081"), 500);
     m_bsiOpen = false;
@@ -123,6 +125,19 @@ void DiagWorker::scan()
         if (t.powertrain == (m_mode == Engine))
             m_scanQueue << t;
     m_scanTotal = int(m_scanQueue.size());
+    if (!m_timer.isActive())
+        m_timer.start(0);
+}
+
+void DiagWorker::readEcu(quint32 req)
+{
+    const auto t = m_decoder->target(req);
+    if (m_mode == Off || !m_scanQueue.isEmpty() || !t.req || t.powertrain != (m_mode == Engine)) {
+        emit faultsDone();
+        return;
+    }
+    m_scanQueue << t;
+    m_scanTotal = 1;
     if (!m_timer.isActive())
         m_timer.start(0);
 }
@@ -201,6 +216,7 @@ EcuReport DiagWorker::scanOne(const ScanTarget &t)
 
 int DiagWorker::stepScan()
 {
+    closeWatch();   // isto računalo ne smije imati dvije sesije
     const auto t = m_scanQueue.first();
     emit scanProgress(m_scanTotal - int(m_scanQueue.size()), m_scanTotal, t.name);
     EcuReport r;
@@ -263,6 +279,7 @@ int DiagWorker::stepBsi()
         m_bsiOpen = false;
         m_phase = Open;
         abortFaults("auto se kreće");
+        endWatch("Auto se kreće: čitanje je zaustavljeno");
         emit status(Warning, "Auto se kreće: BSI sesija je zatvorena");
         return 500;
     }
@@ -356,6 +373,11 @@ int DiagWorker::stepBsi()
     }
     if (!m_scanQueue.isEmpty())
         return stepScan();
+    if (m_watch) {
+        if (m_bsi.idleMs() >= KeepAliveMs)
+            m_bsi.ask(cmd("3e"), 500, &m_abort);
+        return stepWatch();
+    }
 
     if (m_phase == Static) {
         if (m_staticZones.isEmpty()) {
@@ -514,6 +536,8 @@ void DiagWorker::setLiveDiag(bool on)
     }
     if (on != m_live && !on)
         closeSessions();
+    if (on)
+        endWatch({});
     m_live = on;
     emit liveDiagChanged(on);
     if (on)
@@ -586,7 +610,7 @@ void DiagWorker::keepAlive()
 
 int DiagWorker::stepEngine()
 {
-    if ((m_live || m_faultsWanted || !m_scanQueue.isEmpty()) && !m_guard->stationary()) {
+    if ((m_live || m_watch || m_faultsWanted || !m_scanQueue.isEmpty()) && !m_guard->stationary()) {
         const QString why = m_guard->known() ? "Auto se kreće: dijagnostika je zatvorena"
                                              : "Brzina nije poznata: dijagnostika je zatvorena";
         closeSessions();
@@ -595,18 +619,22 @@ int DiagWorker::stepEngine()
             emit liveDiagChanged(false);
         }
         abortFaults(why);
+        endWatch(why);
         emit status(Warning, why);
         return -1;
     }
     if (m_faultsWanted) {
+        closeWatch();
         readEngineFaults();
-        return m_live || !m_scanQueue.isEmpty() ? GapMs : -1;
+        return m_live || m_watch || !m_scanQueue.isEmpty() ? GapMs : -1;
     }
     if (!m_scanQueue.isEmpty()) {
         closeSessions();   // žive zone se poslije same ponovo otvore
         const int delay = stepScan();
-        return delay >= 0 && (m_live || !m_scanQueue.isEmpty()) ? delay : -1;
+        return delay >= 0 && (m_live || m_watch || !m_scanQueue.isEmpty()) ? delay : -1;
     }
+    if (m_watch)
+        return stepWatch();
     if (!m_live)
         return -1;
 
@@ -675,4 +703,191 @@ void DiagWorker::readEngineFaults()
         emit report(out);
     }
     emit faultsDone();
+}
+
+// ---- Žive zone jednog računala ----
+
+void DiagWorker::watch(quint32 req, int token)
+{
+    unwatch();
+    const auto t = m_decoder->target(req);
+    if (m_mode == Off || !t.req || t.powertrain != (m_mode == Engine)) {
+        emit watchEnded(token, "Računalo nije na spojenom paru pinova");
+        return;
+    }
+    if (m_decoder->models(req).isEmpty()) {
+        emit watchEnded(token, "Za ovo računalo nema opisanih živih podataka");
+        return;
+    }
+    if (m_mode == Engine && !m_guard->stationary()) {
+        emit watchEnded(token, m_guard->known() ? "Auto se kreće, dijagnostika nije dopuštena"
+                                                : "Brzina nije poznata, dijagnostika nije dopuštena");
+        return;
+    }
+    if (m_live)
+        setLiveDiag(false);
+    auto w = std::make_unique<Watch>();
+    w->target = t;
+    w->token = token;
+    if (const QString e = w->link.open(m_iface, t.req, t.resp); !e.isEmpty()) {
+        emit watchEnded(token, e);
+        return;
+    }
+    m_watch = std::move(w);
+    emit watchStatus(token, Busy, "Otvaram sesiju…");
+    if (!m_timer.isActive())
+        m_timer.start(0);
+}
+
+void DiagWorker::unwatch()
+{
+    if (!m_watch)
+        return;
+    closeWatch();
+    m_watch.reset();
+    if (m_mode == Engine)
+        emit status(Good, "Samo slušam promet na CAN IS");
+}
+
+void DiagWorker::closeWatch()
+{
+    if (!m_watch || m_watch->session.isEmpty())
+        return;
+    m_watch->link.ask(m_watch->session == cmd("81") ? cmd("82") : cmd("1081"), 300);
+    m_watch->session.clear();
+}
+
+void DiagWorker::endWatch(const QString &why)
+{
+    if (!m_watch)
+        return;
+    const int token = m_watch->token;
+    closeWatch();
+    m_watch.reset();
+    emit watchEnded(token, why);
+}
+
+bool DiagWorker::openWatch()
+{
+    auto &w = *m_watch;
+    if (m_clock.elapsed() < w.retryAt)
+        return false;
+    // Auto može krenuti i usred otvaranja; stepBsi i stepEngine tada završe čitanje.
+    auto halted = [&] { return m_abort || (m_mode == Engine ? !m_guard->stationary() : m_guard->moving()); };
+    KwpLink::Reply r;
+    for (const auto &session : w.target.sessions) {
+        if (session == cmd("1003"))
+            continue;   // zone 21xx postoje samo u KWP sesiji
+        for (int tries = 0; tries < 2 && !halted(); ++tries) {
+            r = w.link.ask(session, m_scanTimeout, &m_abort);
+            if (r.status != KwpLink::Timeout)
+                break;
+        }
+        if (r.ok()) {
+            w.session = session;
+            break;
+        }
+    }
+    if (halted())
+        return false;
+    if (w.session.isEmpty()) {
+        w.retryAt = m_clock.elapsed() + 5000;
+        emit watchStatus(w.token, Warning, "Sesija nije otvorena (" + describe(r) + "), pokušavam ponovo…");
+        return false;
+    }
+    w.timeouts = 0;
+    if (w.planned)
+        return true;
+
+    QMap<QByteArray, QByteArray> idents;
+    for (const auto &m : m_decoder->models(w.target.req)) {
+        if (idents.contains(m.identRequest))
+            continue;
+        auto id = w.link.ask(m.identRequest, m_scanTimeout * 2, &m_abort);
+        if (id.status == KwpLink::Timeout && !halted())
+            id = w.link.ask(m.identRequest, m_scanTimeout * 2, &m_abort);
+        if (halted())
+            return false;
+        // Bez odgovora se ne zna koji raspored vrijedi; odbijenica je konačan odgovor.
+        if (id.status == KwpLink::Timeout) {
+            closeWatch();
+            w.retryAt = m_clock.elapsed() + 5000;
+            emit watchStatus(w.token, Warning, "Računalo ne javlja broj softvera, pokušavam ponovo…");
+            return false;
+        }
+        idents[m.identRequest] = id.ok() ? id.data : QByteArray();
+    }
+    w.plan = m_decoder->planZones(w.target.req, idents);
+    for (const auto &z : w.plan.zones.keys())
+        w.zones << WatchZone{z, {}, 0};
+    w.planned = true;
+    return true;
+}
+
+int DiagWorker::stepWatch()
+{
+    auto &w = *m_watch;
+    if (w.session.isEmpty() && !openWatch())
+        return m_abort ? -1 : 100;
+    if (w.zones.isEmpty()) {
+        endWatch("Računalo ne daje nijednu poznatu zonu sa živim podacima");
+        return GapMs;
+    }
+    w.next %= int(w.zones.size());
+    auto &z = w.zones[w.next];
+    const bool answeredBefore = !z.req.isEmpty();
+    KwpLink::Reply r;
+    // Neke zone traže "21 xx 01"; oblik koji prođe pamti se.
+    for (const auto &req : answeredBefore ? QList<QByteArray>{z.req}
+                                          : QList<QByteArray>{readZone(z.id), readZone(z.id) + char(1)}) {
+        r = w.link.ask(req, EcuTimeout, &m_abort);
+        if (r.ok())
+            z.req = req;
+        if (r.status != KwpLink::Negative || r.nrc == 0x80 || r.nrc == 0x7F || r.nrc == 0x7E)
+            break;
+    }
+
+    switch (r.status) {
+    case KwpLink::Aborted:
+        return -1;
+    case KwpLink::Failed:
+    case KwpLink::Forbidden:
+        fail(r.error);
+        return -1;
+    case KwpLink::Ok:
+        w.timeouts = z.timeouts = 0;
+        ++w.next;
+        emit values(Decoder::decodeZone(w.target.req, w.plan, z.id, r.data.mid(2)));
+        if (w.plan.exact)
+            emit watchStatus(w.token, Good, "Uživo, softver " + w.plan.software);
+        else
+            emit watchStatus(w.token, Warning, QString("Uživo, ali softver %1 nije na popisu: vrijednosti nisu potvrđene")
+                                                   .arg(w.plan.software.isEmpty() ? u"(nepoznat)"_s : w.plan.software));
+        emit status(Good, m_mode == Bsi ? "Uživo: " + w.target.name + " (podaci BSI-a miruju)"
+                                        : "Uživo: " + w.target.name + ", auto mora stajati");
+        break;
+    case KwpLink::Negative:
+        if (r.nrc == 0x80 || r.nrc == 0x7F || r.nrc == 0x7E) {
+            w.session.clear();   // računalo je samo zatvorilo sesiju
+            w.retryAt = m_clock.elapsed() + 1000;
+        } else if (answeredBefore) {
+            ++w.next;            // trenutno zauzeto, probaj u sljedećem krugu
+        } else {
+            w.zones.removeAt(w.next);
+        }
+        break;
+    case KwpLink::Timeout:
+        if (!answeredBefore && ++z.timeouts >= 2)
+            w.zones.removeAt(w.next);
+        else
+            ++w.next;
+        if (++w.timeouts >= LostAfter) {
+            closeWatch();
+            w.retryAt = m_clock.elapsed() + 5000;
+            emit watchStatus(w.token, Warning, "Računalo je prestalo odgovarati, pokušavam ponovo…");
+        }
+        break;
+    }
+    // Svaku zonu najviše oko 10 puta u sekundi.
+    return qMax(GapMs, 100 / int(qMax<qsizetype>(1, w.zones.size())));
 }

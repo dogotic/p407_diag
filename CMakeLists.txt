@@ -47,12 +47,14 @@ qt_add_qml_module(p407
         qml/OverviewPage.qml
         qml/ParametersPage.qml
         qml/ChangesPage.qml
-        qml/ChartPage.qml
-        qml/FaultsPage.qml
+        qml/EcusPage.qml
+        qml/FaultCard.qml
+        qml/ParameterList.qml
+        qml/ChartList.qml
 )
 qt_add_resources(p407 "data" PREFIX "/" FILES
     data/bsi_params.json data/live_params.json data/dtc_names.json data/prijevod_hr.json
-    data/ecus.json data/can_is.json)
+    data/ecus.json data/ecu_zones.json data/can_is.json)
 target_include_directories(p407 PRIVATE src)
 target_compile_options(p407 PRIVATE -Wall -Wextra)
 target_link_libraries(p407 PRIVATE p407core Qt6::Gui Qt6::Quick Qt6::QuickControls2)
@@ -70,7 +72,7 @@ qt_add_executable(tst_vcan tests/tst_vcan.cpp)
 target_link_libraries(tst_vcan PRIVATE p407core Qt6::Test)
 target_compile_definitions(tst_vcan PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 foreach(scenario bsiSession lateAndPendingReplies bsiReconnects stopDoesNotWaitForTimeout engineOnlyWhileStationary
-         bsiStopsWhenMoving scansEcus detectsPairs)
+         bsiStopsWhenMoving scansEcus watchesCabinEcu watchesUnknownSoftware watchEndsWhenMoving detectsPairs)
     add_test(NAME vcan.${scenario}
         COMMAND ${CMAKE_SOURCE_DIR}/tests/with_vcan.sh $<TARGET_FILE:tst_vcan> ${scenario})
     set_tests_properties(vcan.${scenario} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 40)

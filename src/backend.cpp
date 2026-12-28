@@ -10,8 +10,11 @@
 #include <QStandardPaths>
 #include <QUrl>
 
+using namespace Qt::StringLiterals;
+
 namespace {
 constexpr const char *DataDir = ":/data";
+constexpr quint32 BsiReq = 0x752;
 
 const QStringList DefaultPins{
     "BSI/c0/21", "BSI/c0/22", "BSI/c9/30", "BSI/c9/36", "BSI/c9/38", "BSI/c9/35",
@@ -46,6 +49,10 @@ Backend::Backend(QObject *parent)
       m_params(&m_tr, this), m_log(this), m_history(this), m_faultHistory(dataPath() + "/greske.jsonl")
 {
     m_tr.addGroups(m_decoder.frameNames());
+    QHash<QString, QString> ecuGroups;
+    for (const auto &t : m_decoder.targets())
+        ecuGroups[Decoder::ecuGroup(t.req)] = t.name + ", uživo";
+    m_tr.addGroups(ecuGroups);
     m_params.pinned = loadSet("pinned", DefaultPins);
     m_params.charted = loadSet("charted", DefaultCharts);
     m_faults = m_faultHistory.latest();
@@ -119,6 +126,14 @@ void Backend::setupLink(Link &link)
         link.scan = done < total ? QString("%1: %2/%3 %4").arg(link.pins).arg(done + 1).arg(total).arg(name) : QString();
         emit faultsChanged();
     });
+    connect(link.worker, &DiagWorker::watchStatus, this, [this](int token, int level, const QString &text) {
+        if (m_watched && token == m_watchToken)
+            setWatch(m_watched, level, text);
+    });
+    connect(link.worker, &DiagWorker::watchEnded, this, [this](int token, const QString &why) {
+        if (m_watched && token == m_watchToken)
+            setWatch(0, DiagWorker::Warning, why);
+    });
     link.thread.start();
 }
 
@@ -140,6 +155,8 @@ void Backend::stopLink(Link &link)
 {
     if (link.iface.isEmpty())
         return;
+    if (m_watched && m_decoder.target(m_watched).powertrain == (&link == &m_is))
+        setWatch(0, DiagWorker::Warning, "Veza je prekinuta");
     link.iface.clear();
     link.scan.clear();
     link.worker->abort();
@@ -392,6 +409,60 @@ void Backend::endReading(Link &link)
 
 void Backend::readFaults() { startReading(&DiagWorker::readFaults); }
 void Backend::scan() { startReading(&DiagWorker::scan); }
+
+void Backend::readEcu(int req)
+{
+    Link &l = m_decoder.target(quint32(req)).powertrain ? m_is : m_bsi;
+    if (readingFaults() || l.iface.isEmpty())
+        return;
+    l.reading = true;
+    ++m_reading;
+    QMetaObject::invokeMethod(l.worker, [w = l.worker, req] { w->readEcu(quint32(req)); });
+    emit faultsChanged();
+}
+
+// ---- Žive zone jednog računala ----
+
+void Backend::setWatch(quint32 req, int level, const QString &text)
+{
+    if (m_watched == req && m_watchLevel == level && m_watchText == text)
+        return;
+    m_watched = req;
+    m_watchLevel = level;
+    m_watchText = text;
+    emit watchChanged();
+}
+
+void Backend::watchEcu(int req)
+{
+    stopWatching();
+    if (quint32(req) == BsiReq)
+        return;   // BSI se ionako stalno čita
+    Link &l = m_decoder.target(quint32(req)).powertrain ? m_is : m_bsi;
+    if (l.iface.isEmpty())
+        return;
+    setWatch(quint32(req), DiagWorker::Busy, "Čekam na red…");
+    QMetaObject::invokeMethod(l.worker, [w = l.worker, req, token = ++m_watchToken] { w->watch(quint32(req), token); });
+}
+
+void Backend::stopWatching()
+{
+    if (m_watched) {
+        DiagWorker *w = m_decoder.target(m_watched).powertrain ? m_is.worker : m_bsi.worker;
+        QMetaObject::invokeMethod(w, &DiagWorker::unwatch);
+    }
+    setWatch(0, DiagWorker::Idle, {});
+}
+
+QString Backend::ecuGroup(int req) const
+{
+    return quint32(req) == BsiReq ? u"BSI/"_s : Decoder::ecuGroup(quint32(req));
+}
+
+bool Backend::hasLiveData(int req) const
+{
+    return quint32(req) == BsiReq || !m_decoder.models(quint32(req)).isEmpty();
+}
 
 void Backend::onReport(const EcuReport &r)
 {

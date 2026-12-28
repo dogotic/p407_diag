@@ -326,6 +326,115 @@ private slots:
                 QVERIFY2(KwpLink::isReadOnly(q), q.toHex());
     }
 
+    // Klima iz PSA-RE: softver 9664953580 (D2_V1), zone C2 i C3; ostale odbija.
+    static QList<QByteArray> climate(const QByteArray &q)
+    {
+        static const QHash<QByteArray, QByteArray> table{
+            {hx("10c0"), hx("50c0")}, {hx("1081"), hx("5081")}, {hx("17ff00"), hx("5700")},
+            {hx("2180"), hx("6180961111222200009664953580")}};
+        if (q.size() == 2 && q[0] == 0x21 && q != hx("2180")) {
+            const auto &m = zoneModel();
+            const auto &zones = m.sets[m.parts["649535"]];
+            const QString id = QString::fromLatin1(q.mid(1).toHex());
+            if (zones.contains(id) && id != "c3")
+                return {QByteArray(1, 0x61) + q[1] + QByteArray(m.zones[id][zones[id]].length, 0x10)};
+        }
+        const auto it = table.constFind(q);
+        return {it != table.cend() ? *it : QByteArray(1, 0x7f) + q[0] + char(0x12)};
+    }
+    static const EcuModel &zoneModel()
+    {
+        static const Decoder d(DATA_DIR);
+        return d.models(0x76D)[0];
+    }
+
+    void watchesCabinEcu()
+    {
+        FakeEcu bsiEcu(0x752, 0x652, bsi);
+        FakeEcu ecu(0x76D, 0x66D, climate);
+        QSignalSpy ended(m_worker, &DiagWorker::watchEnded);
+        QSignalSpy watching(m_worker, &DiagWorker::watchStatus);
+        QSignalSpy reports(m_worker, &DiagWorker::report);
+        run([this] { m_worker->startBsi("vcan0"); });
+        QTRY_COMPARE_WITH_TIMEOUT(value("BSI/ca/8"), "217943.1", 5000);
+        run([this] { m_worker->watch(0x76D, 7); });
+        QTRY_VERIFY_WITH_TIMEOUT(ecu.count("21c2") > 5, 5000);
+        QVERIFY(!value("ECU/76D/c2/0").isEmpty());
+        QCOMPARE(watching.last()[0].toInt(), 7);
+        QCOMPARE(watching.last()[1].toInt(), int(DiagWorker::Good));   // softver je na popisu
+        QCOMPARE(ecu.count("21c3"), 1);                                // odbijena zona se ne ponavlja
+        QCOMPARE(ecu.count("21c301"), 1);
+
+        // BSI miruje, ali mu sesija ostaje otvorena.
+        const int polls = bsiEcu.count("21ca");
+        QTest::qWait(1500);
+        QCOMPARE(bsiEcu.count("21ca"), polls);
+        QVERIFY(bsiEcu.count("3e") >= 1);
+        QCOMPARE(bsiEcu.count("10c0"), 1);
+
+        // Čitanje grešaka istog računala usred čitanja uživo: sesija se zatvori pa ponovo otvori.
+        run([this] { m_worker->readEcu(0x76D); });
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 1, 5000);
+        QCOMPARE(reports[0][0].value<EcuReport>().part, "9611112222");
+        const int live = ecu.count("21c2");
+        QTRY_VERIFY_WITH_TIMEOUT(ecu.count("21c2") > live + 3, 5000);
+        QCOMPARE(ecu.count("10c0"), 3);
+
+        run([this] { m_worker->unwatch(); });
+        QCOMPARE(ecu.count("1081"), 3);
+        QTRY_VERIFY_WITH_TIMEOUT(bsiEcu.count("21ca") > polls, 5000);
+        QVERIFY(ended.isEmpty());
+        for (const auto &q : ecu.log())
+            QVERIFY2(KwpLink::isReadOnly(q), q.toHex());
+    }
+
+    void watchesUnknownSoftware()
+    {
+        FakeEcu bsiEcu(0x752, 0x652, bsi);
+        FakeEcu ecu(0x76D, 0x66D, [](const QByteArray &q) -> QList<QByteArray> {
+            if (q == hx("2180")) return {hx("6180961111222200009600000180")};
+            if (q == hx("21c2")) return {hx("61c20102")};   // duljina koju nijedan raspored nema
+            return climate(q);
+        });
+        QSignalSpy watching(m_worker, &DiagWorker::watchStatus);
+        run([this] { m_worker->startBsi("vcan0"); });
+        run([this] { m_worker->watch(0x76D, 1); });
+        QTRY_COMPARE_WITH_TIMEOUT(value("ECU/76D/c2/raw"), "01 02", 8000);
+        QVERIFY(value("ECU/76D/c2/0").isEmpty());
+        QCOMPARE(watching.last()[1].toInt(), int(DiagWorker::Warning));
+        QVERIFY(watching.last()[2].toString().contains("9600000180"));
+    }
+
+    void watchEndsWhenMoving()
+    {
+        FakeEcu motor(0x6A8, 0x688, [](const QByteArray &q) -> QList<QByteArray> {
+            if (q == hx("81")) return {hx("c1d08f")};
+            if (q == hx("82")) return {hx("c2")};
+            if (q == hx("21fe")) return {hx("61fe") + QByteArray(21, 0) + hx("672056")};
+            if (q == hx("21c3")) return {hx("61c300001000100000000000000000000000000000")};
+            return {QByteArray(1, 0x7f) + q[0] + char(0x12)};
+        });
+        QSignalSpy ended(m_worker, &DiagWorker::watchEnded);
+        run([this] { m_worker->startEngine("vcan0"); });
+        run([this] { m_worker->watch(0x6A8, 1); });     // brzina nije poznata
+        QTRY_COMPARE(ended.size(), 1);
+        QVERIFY(motor.log().isEmpty());
+
+        m_speed = 0;
+        m_guard.update(0);
+        m_speedTimer.start(100);
+        run([this] { m_worker->watch(0x6A8, 2); });
+        QTRY_VERIFY_WITH_TIMEOUT(motor.count("21c3") > 3, 5000);
+        QCOMPARE(value("ECU/6A8/c3/2"), "156.25");      // zadani tlak goriva: 0x1000 * 0.03815
+        m_speed = 300;
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 2, 2000);
+        QCOMPARE(ended[1][0].toInt(), 2);
+        QCOMPARE(motor.count("82"), 1);
+        const auto sent = motor.log().size();
+        QTest::qWait(400);
+        QCOMPARE(motor.log().size(), sent);
+    }
+
     void detectsPairs()
     {
         // vcan1 = CAN IS s prometom, vcan0 = tihi par na kojem je BSI.

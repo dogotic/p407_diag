@@ -61,6 +61,31 @@ struct ScanTarget {
     QList<QByteArray> sessions;     // zahtjevi za sesiju, redom kojim se probaju
 };
 
+// Raspored jedne zone (servis 21) kod dijela inačica softvera.
+struct ZoneLayout {
+    int length = 0;                 // bajtova podataka, 0 = nepoznato
+    bool thisCar = false;           // viđen na nekom 407
+    QList<ParamDef> params;
+};
+
+// Žive zone jednog modela računala; raspored ovisi o broju softvera.
+struct EcuModel {
+    QString name;
+    QByteArray identRequest;        // zona u kojoj je broj softvera
+    int identAt = 0, identSize = 0; // položaj u podacima zone
+    QMap<QString, QList<ZoneLayout>> zones;
+    QList<QMap<QString, int>> sets; // zona -> indeks rasporeda
+    QHash<QString, int> parts;      // broj softvera -> skup
+};
+
+// Što čitati s konkretnog računala. exact = softver je na popisu; inače se raspored
+// bira po duljini odgovora i vrijednosti su nepotvrđene.
+struct ZonePlan {
+    bool exact = false;
+    QString software;
+    QMap<QString, QList<ZoneLayout>> zones;
+};
+
 // Rezultat čitanja jednog računala.
 struct EcuReport {
     quint32 req = 0;
@@ -90,6 +115,13 @@ public:
     static QList<Value> decodeEcu(const EcuDef &ecu, const QString &zone, const QByteArray &data);
     static Value decodeFrame(const BroadcastDef &b, const QByteArray &data);
 
+    const QList<EcuModel> &models(quint32 req) const;
+    // idents: zahtjev za identifikaciju -> cijeli odgovor.
+    ZonePlan planZones(quint32 req, const QMap<QByteArray, QByteArray> &idents) const;
+    // data = podaci zone, bez "61 xx". Bez odgovarajućeg rasporeda vraća sirovi zapis.
+    static QList<Value> decodeZone(quint32 req, const ZonePlan &plan, const QString &zone, const QByteArray &data);
+    static QString ecuGroup(quint32 req) { return "ECU/" + QString::number(req, 16).toUpper(); }
+
     // raw = cijeli odgovor, "57 ..." (KWP) ili "59 02 ..." (UDS). Za BSI samo sirovo.
     QList<Fault> decodeFaults(quint32 req, const QByteArray &raw) const;
 
@@ -108,5 +140,6 @@ private:
     QHash<QString, QString> m_frameNames;
     QList<ScanTarget> m_targets;
     QList<EcuDef> m_ecus;
+    QHash<quint32, QList<EcuModel>> m_models;
     QJsonObject m_faultNames;
 };

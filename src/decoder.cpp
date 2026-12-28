@@ -174,6 +174,109 @@ Decoder::Decoder(const QString &dataDir)
             t.sessions << QByteArray::fromHex(s.toString().toLatin1());
         m_targets << t;
     }
+    const auto zoneEcus = loadJson(dataDir + "/ecu_zones.json")["ecus"].toObject();
+    for (auto e = zoneEcus.begin(); e != zoneEcus.end(); ++e) {
+        for (const auto &mv : e.value().toArray()) {
+            const auto o = mv.toObject();
+            const auto ident = o["ident"].toArray();
+            EcuModel m;
+            m.name = o["model"].toString();
+            m.identRequest = QByteArray::fromHex("21" + ident[0].toString().toLatin1());
+            m.identAt = ident[1].toInt() - 1;
+            m.identSize = ident[2].toInt();
+            const auto zones = o["zones"].toObject();
+            for (auto z = zones.begin(); z != zones.end(); ++z) {
+                for (const auto &lv : z.value().toArray()) {
+                    const auto l = lv.toObject();
+                    ZoneLayout layout{l["len"].toInt(), l["d2"].toBool(), {}};
+                    for (const auto &p : l["p"].toArray())
+                        layout.params << ParamDef::fromJson(p.toObject());
+                    m.zones[z.key()] << layout;
+                }
+            }
+            for (const auto &sv : o["sets"].toArray()) {
+                const auto s = sv.toObject();
+                QMap<QString, int> set;
+                for (auto z = s.begin(); z != s.end(); ++z)
+                    set[z.key()] = z.value().toInt();
+                m.sets << set;
+            }
+            const auto parts = o["parts"].toObject();
+            for (auto p = parts.begin(); p != parts.end(); ++p)
+                m.parts[p.key()] = p.value().toInt();
+            m_models[e.key().toUInt(nullptr, 16)] << m;
+        }
+    }
+}
+
+const QList<EcuModel> &Decoder::models(quint32 req) const
+{
+    static const QList<EcuModel> none;
+    const auto it = m_models.constFind(req);
+    return it == m_models.cend() ? none : *it;
+}
+
+ZonePlan Decoder::planZones(quint32 req, const QMap<QByteArray, QByteArray> &idents) const
+{
+    ZonePlan plan;
+    for (const auto &m : models(req)) {
+        const QByteArray raw = idents.value(m.identRequest).mid(2 + m.identAt, m.identSize);
+        if (raw.size() != m.identSize)
+            continue;
+        // 96 xxxxxx 80 ili samo xxxxxx, ovisno o računalu
+        const QString full = QString::fromLatin1(raw.toHex());
+        const auto set = m.parts.constFind(full.size() > 6 ? full.mid(2, 6) : full);
+        if (plan.software.isEmpty())
+            plan.software = full;
+        if (set == m.parts.cend())
+            continue;
+        plan.exact = true;
+        plan.software = full;
+        const auto &zones = m.sets[*set];
+        for (auto z = zones.begin(); z != zones.end(); ++z)
+            plan.zones[z.key()] = {m.zones[z.key()][z.value()]};
+        return plan;
+    }
+    for (const auto &m : models(req))
+        for (auto z = m.zones.begin(); z != m.zones.end(); ++z)
+            for (const auto &l : z.value())
+                if (l.thisCar)
+                    plan.zones[z.key()] << l;
+    return plan;
+}
+
+QList<Value> Decoder::decodeZone(quint32 req, const ZonePlan &plan, const QString &zone, const QByteArray &data)
+{
+    const QString group = ecuGroup(req);
+    QList<Value> out;
+    for (const auto &l : plan.zones.value(zone)) {
+        if (!plan.exact && l.length != data.size())
+            continue;
+        for (int i = 0; i < l.params.size(); ++i) {
+            const auto &p = l.params[i];
+            Value v;
+            if (p.end <= data.size() * 8 && (p.type == "str" || p.type == "bcd" || p.type == "bytes")) {
+                const QByteArray part = data.mid(p.start / 8, (p.end - p.start) / 8);
+                v.name = p.name;
+                v.raw = QString::fromLatin1(part.toHex(' ')).toUpper();
+                v.text = p.type == "str" ? QString::fromLatin1(part).trimmed()
+                       : p.type == "bcd" ? QString::fromLatin1(part.toHex()) : v.raw;
+            } else {
+                v = liveValue(p, data);
+            }
+            v.group = group;
+            v.key = QString("%1/%2/%3").arg(group, zone).arg(i);
+            v.detail = "Zona " + zone.toUpper() + (plan.exact ? "" : ", raspored nije potvrđen za ovaj softver");
+            out << v;
+        }
+        return out;
+    }
+    Value v;
+    v.group = group;
+    v.key = group + '/' + zone + "/raw";
+    v.name = "Zona " + zone.toUpper() + ", raspored nepoznat";
+    v.text = v.raw = QString::fromLatin1(data.toHex(' ')).toUpper();
+    return {v};
 }
 
 ScanTarget Decoder::target(quint32 req) const
