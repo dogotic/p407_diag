@@ -30,7 +30,7 @@ int main(int argc, char *argv[])
         {"ecu-view", "Prikaz računala: 0 greške, 1 vrijednosti, 2 graf.", "broj", "1"},
         {"system-scan", "Spoji se i skeniraj par: is (6/14) ili bsi (3/8).", "par"},
         {"vin", "Učitaj spremljeni popis računala za taj VIN.", "vin"},
-        {"page", "Početna stranica, 0-4.", "broj", "0"},
+        {"page", "Početna stranica: 0 računala, 1 pregled, 2 promjene.", "broj", "0"},
         {"screenshot", "Spremi sliku prozora i izađi.", "datoteka"},
         {"screenshot-delay", "Čekanje prije slike, ms.", "ms", "5000"},
     });

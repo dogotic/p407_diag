@@ -104,8 +104,6 @@ public:
     Q_INVOKABLE void clearEcu(int req);
     Q_INVOKABLE void watchEcu(int req);
     Q_INVOKABLE void stopWatching();
-    // Grupa parametara računala; završava s "/" kad ih ima više (BSI).
-    Q_INVOKABLE QString ecuGroup(int req) const;
     Q_INVOKABLE bool hasLiveData(int req) const;
     Q_INVOKABLE void setPinned(const QString &key, bool on);
     Q_INVOKABLE void setCharted(const QString &key, bool on);
@@ -189,6 +187,7 @@ private:
     QMap<quint32, QString> m_absent;
     FaultHistory m_faultHistory;
     CarFile m_car;
+    QSet<quint32> m_heard;                  // šalju podatke, pa su na popisu i bez skeniranja
     QMap<quint32, QVariantMap> m_reports;   // zadnje čitanje svakog računala
     QString m_carText, m_bsiVin;
     Link *m_pendingScan = nullptr;

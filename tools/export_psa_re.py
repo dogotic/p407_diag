@@ -25,6 +25,13 @@ NODES = {
     "CMM": "Motor", "ABS": "ABS / ESP", "DAE": "Servo upravljača", "BVA": "Automatski mjenjač",
     "DSG": "Tlak u gumama", "AFS": "Prednja svjetla (zakretna)", "AMVAR": "Amortizeri",
 }
+# Pošiljatelji okvira koji nisu među računalima iznad: signal se prikazuje kod računala kojem je najbliži.
+NEAREST = {
+    "ACCEL_SENSOR": "ABS", "CAV": "ABS", "FSE": "ABS", "ASR": "ABS",
+    "PIU": "CMM", "AR2S": "CMM", "SCDT": "CMM", "CGPL": "CMM", "GAS": "CMM", "BEBA": "CMM",
+    "ARTIV": "CMM", "ACC": "CMM", "BSM": "CMM", "SBW": "BVA", "BCP": "AFS",
+    "BHI": "AMVAR", "CSS": "AMVAR", "CAAR": "AMVAR",
+}
 ONLY = {"CMM": ["DCM34"], "ABS": ["ESP81"], "BSI": ["BSI"]}
 
 
@@ -32,10 +39,18 @@ def english(v):
     return re.sub(r"\s+", " ", str(v.get("en", "") if isinstance(v, dict) else v)).strip()
 
 
+def sender(frame, req):
+    """Adresa računala kod kojeg se okvir prikazuje."""
+    nodes = frame.get("senders") or ["CMM"]
+    # Računala na 3/8 osim BSI-a ne šalju na CAN IS.
+    own = [n for n in nodes if n in req and (n == "BSI" or 0x680 <= req[n] < 0x6C0)]
+    return req[own[0]] if own else req[NEAREST.get(nodes[0], "BSI")]
+
+
 def main():
     root, out = Path(sys.argv[1]), Path(sys.argv[2])
     models = load(root / "cars/D2.yml")["versions"]["all"]["ecu_models"]
-    ecus, names = [], {}
+    ecus, names, req = [], {}, {}
     for node, title in NODES.items():
         entry = None
         for model in ONLY.get(node, models[node]):
@@ -48,6 +63,7 @@ def main():
                 if entry is None:
                     entry = {"name": title, "req": addr["request_id"], "resp": addr["response_id"], "uds": False}
                     ecus.append(entry)
+                    req[node] = entry["req"]
                 entry["uds"] |= "UDS" in ecu["protocols"]
             if entry and (d / "dtcs.yml").exists():
                 known = names.setdefault(f"{entry['req']:X}", {})
@@ -85,7 +101,7 @@ def main():
                 p["v"] = {str(int(k)): english(v) for k, v in s["values"].items() if isinstance(k, int)}
             params.append(p)
         if params:
-            frames.append({"id": y["id"], "name": y["name"].replace("_", " ").lower(), "params": params})
+            frames.append({"id": y["id"], "ecu": sender(y, req), "name": y["name"].replace("_", " ").lower(), "params": params})
 
 
     def save(name, data):

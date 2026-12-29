@@ -27,15 +27,16 @@ class ParameterModel : public QAbstractListModel
     Q_OBJECT
 public:
     enum Role { KeyRole = Qt::UserRole + 1, GroupRole, GroupNameRole, NameRole, OriginalNameRole, TextRole,
-                UnitRole, NumericRole, RawRole, ChangedAtRole, ChangesRole, PinnedRole, ChartedRole, DetailRole };
+                UnitRole, NumericRole, RawRole, ChangedAtRole, ChangesRole, PinnedRole, ChartedRole, DetailRole, EcuRole };
     struct Row {
         Value v;
         QString name, text, unit, groupName;
         qint64 changedAt = 0;  // 0 = nije se mijenjalo
         int changes = 0;
+        quint32 ecu = 0;       // računalo kojem pripada
     };
 
-    ParameterModel(const Translation *tr, QObject *parent);
+    ParameterModel(const Translation *tr, const Decoder *decoder, QObject *parent);
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
@@ -48,12 +49,15 @@ public:
     void setMarked(QSet<QString> &set, const QString &key, bool on, int role);
     QSet<QString> pinned, charted;
     QStringList groups() const { return m_groups; }
+    // Redoslijed grupa: izdvojeno iz prometa, dijagnostika, ostali okviri.
+    static bool groupBefore(const QString &a, const QString &b);
 
 signals:
     void groupsChanged();
 
 private:
     const Translation *m_tr;
+    const Decoder *m_decoder;
     QList<Row> m_rows;
     QHash<QString, int> m_index;
     QStringList m_groups;
@@ -65,6 +69,7 @@ class ParameterFilter : public QSortFilterProxyModel
     QML_ELEMENT
     Q_PROPERTY(QString search MEMBER m_search WRITE setSearch NOTIFY changed)
     Q_PROPERTY(QString group MEMBER m_group WRITE setGroup NOTIFY changed)
+    Q_PROPERTY(int ecu MEMBER m_ecu WRITE setEcu NOTIFY changed)
     Q_PROPERTY(bool changedOnly MEMBER m_changedOnly WRITE setChangedOnly NOTIFY changed)
     Q_PROPERTY(bool pinnedOnly MEMBER m_pinnedOnly WRITE setPinnedOnly NOTIFY changed)
     Q_PROPERTY(bool chartedOnly MEMBER m_chartedOnly WRITE setChartedOnly NOTIFY changed)
@@ -72,8 +77,8 @@ class ParameterFilter : public QSortFilterProxyModel
 public:
     explicit ParameterFilter(QObject *parent = nullptr);
     void setSearch(const QString &s) { apply(m_search, s.trimmed()); }
-    // "BSI/c9" je jedna grupa, "BSI/" sve koje tako počinju
     void setGroup(const QString &s) { apply(m_group, s); }
+    void setEcu(int req) { apply(m_ecu, req); }   // 0 = sva računala
     void setChangedOnly(bool on) { apply(m_changedOnly, on); }
     void setPinnedOnly(bool on) { apply(m_pinnedOnly, on); }
     void setChartedOnly(bool on) { apply(m_chartedOnly, on); }
@@ -99,6 +104,7 @@ private:
         emit countChanged();
     }
     QString m_search, m_group;
+    int m_ecu = 0;
     bool m_changedOnly = false, m_pinnedOnly = false, m_chartedOnly = false;
 };
 

@@ -7,12 +7,14 @@ import P407
 ListView {
     id: list
     property bool active      // istek isticanja se računa samo dok se popis vidi
+    property bool bsiLive     // čitaju li se upravo BSI, odnosno dijagnostičke zone računala
+    property bool zonesLive
     clip: true
     reuseItems: true
     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
     section.property: "groupName"
+    // Bez "required": ListView ponovno koristi naslove, a obavezno svojstvo pritom ne osvježi.
     section.delegate: Label {
-        required property string section
         width: list.width
         padding: 8
         text: section
@@ -34,6 +36,9 @@ ListView {
         required property bool charted
         required property double changedAt
         required property int changes
+        readonly property bool live: key.startsWith("BSI/") ? list.bsiLive
+            : key.startsWith("ECU/") ? list.zonesLive
+            : key.startsWith("DIAG/") ? Backend.liveDiag : Backend.isActive
         width: list.width
         height: Math.max(34, value.implicitHeight + 12)
         color: Theme.surface
@@ -46,6 +51,7 @@ ListView {
         }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.grid }
         RowLayout {
+            opacity: row.live ? 1 : 0.55
             anchors { fill: parent; leftMargin: 8; rightMargin: 16 }
             spacing: 8
             ToolButton {

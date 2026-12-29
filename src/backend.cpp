@@ -58,13 +58,13 @@ static QString carsPath()
 Backend::Backend(QObject *parent)
     : QObject(parent), m_decoder(DataDir), m_tr(QString(DataDir) + "/prijevod_hr.json"),
       m_listener(new BroadcastListener(&m_decoder, &m_guard)), m_detector(new Detector),
-      m_params(&m_tr, this), m_log(this), m_history(this), m_faultHistory(dataPath() + "/greske.jsonl"),
+      m_params(&m_tr, &m_decoder, this), m_log(this), m_history(this), m_faultHistory(dataPath() + "/greske.jsonl"),
       m_car(carsPath())
 {
     m_tr.addGroups(m_decoder.frameNames());
     QHash<QString, QString> ecuGroups;
     for (const auto &t : m_decoder.targets())
-        ecuGroups[Decoder::ecuGroup(t.req)] = t.name + ", uživo";
+        ecuGroups[Decoder::ecuGroup(t.req)] = t.name + ", dijagnostika";
     m_tr.addGroups(ecuGroups);
     m_params.pinned = loadSet("pinned", DefaultPins);
     m_params.charted = loadSet("charted", DefaultCharts);
@@ -309,6 +309,8 @@ void Backend::connectTo(const QString &iface, const QString &mode)
     m_history.clear();
     m_guard.reset();
     m_bsiVin.clear();
+    m_heard.clear();
+    rebuildEcus();
     m_mode = mode;
     m_connected = true;
     emit connectedChanged();
@@ -351,7 +353,7 @@ QVariantList Backend::groups() const
 {
     QVariantList out;
     for (const auto &g : m_params.groups())
-        out << QVariantMap{{"id", g}, {"name", m_tr.group(g)}, {"live", isLiveGroup(g)}};
+        out << QVariantMap{{"id", g}, {"name", m_tr.group(g)}, {"live", isLiveGroup(g)}, {"ecu", int(m_decoder.ecuOf(g))}};
     return out;
 }
 
@@ -370,7 +372,10 @@ void Backend::onValues(const QList<Value> &values)
     }
     const auto now = QDateTime::currentDateTime();
     const double t = double(now.toMSecsSinceEpoch()) / 1000;
+    const auto heard = m_heard.size();
     for (const auto &v : values) {
+        if (!v.raw.isEmpty())   // prazno = "nema prometa"
+            m_heard << m_decoder.ecuOf(v.group);
         const bool known = m_params.find(v.key);
         const auto before = m_params.update(v, now.toMSecsSinceEpoch());
         if (v.numeric && isLiveGroup(v.group))
@@ -383,6 +388,8 @@ void Backend::onValues(const QList<Value> &values)
         if (before || !known)
             writeCsv(now, v);
     }
+    if (m_heard.size() != heard)
+        rebuildEcus();
     if (m_csv.isOpen())
         m_csv.flush();
 }
@@ -602,7 +609,13 @@ void Backend::setCar(const QString &vin, const QString &text)
 void Backend::rebuildEcus()
 {
     m_faults.clear();
-    for (const auto &e : m_car.ecus()) {
+    auto ecus = m_car.ecus();
+    for (quint32 req : std::as_const(m_heard)) {
+        const auto t = m_decoder.target(req);
+        if (t.req && !ecus.contains(req))
+            ecus[req] = {{"req", req}, {"resp", t.resp}, {"ecu", t.name}, {"pins", t.powertrain ? "6/14" : "3/8"}, {"heard", true}};
+    }
+    for (const auto &e : std::as_const(ecus)) {
         auto m = m_reports.value(e["req"].toUInt());
         const QString part = m["part"].toString();
         m.insert(e);
@@ -644,11 +657,6 @@ void Backend::stopWatching()
         QMetaObject::invokeMethod(w, &DiagWorker::unwatch);
     }
     setWatch(0, DiagWorker::Idle, {});
-}
-
-QString Backend::ecuGroup(int req) const
-{
-    return quint32(req) == BsiReq ? u"BSI/"_s : Decoder::ecuGroup(quint32(req));
 }
 
 bool Backend::hasLiveData(int req) const

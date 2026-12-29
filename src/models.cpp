@@ -2,6 +2,7 @@
 
 #include <QFile>
 #include <QJsonDocument>
+#include <algorithm>
 
 Translation::Translation(const QString &path)
 {
@@ -22,7 +23,14 @@ Translation::Translation(const QString &path)
 
 // ---- ParameterModel ----
 
-ParameterModel::ParameterModel(const Translation *tr, QObject *parent) : QAbstractListModel(parent), m_tr(tr) { }
+ParameterModel::ParameterModel(const Translation *tr, const Decoder *decoder, QObject *parent)
+    : QAbstractListModel(parent), m_tr(tr), m_decoder(decoder) { }
+
+bool ParameterModel::groupBefore(const QString &a, const QString &b)
+{
+    auto rank = [](const QString &g) { return g.startsWith("IS/") ? 0 : g.startsWith("CAN/") ? 2 : 1; };
+    return rank(a) != rank(b) ? rank(a) < rank(b) : a < b;
+}
 
 int ParameterModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_rows.size()); }
 
@@ -47,6 +55,7 @@ QVariant ParameterModel::data(const QModelIndex &index, int role) const
     case PinnedRole: return pinned.contains(r.v.key);
     case ChartedRole: return charted.contains(r.v.key);
     case DetailRole: return r.v.detail;
+    case EcuRole: return int(r.ecu);
     }
     return {};
 }
@@ -56,7 +65,8 @@ QHash<int, QByteArray> ParameterModel::roleNames() const
     return {{KeyRole, "key"}, {GroupRole, "group"}, {GroupNameRole, "groupName"}, {NameRole, "name"},
             {OriginalNameRole, "originalName"}, {TextRole, "valueText"}, {UnitRole, "unit"},
             {NumericRole, "numeric"}, {RawRole, "raw"}, {ChangedAtRole, "changedAt"},
-            {ChangesRole, "changes"}, {PinnedRole, "pinned"}, {ChartedRole, "charted"}, {DetailRole, "detail"}};
+            {ChangesRole, "changes"}, {PinnedRole, "pinned"}, {ChartedRole, "charted"}, {DetailRole, "detail"},
+            {EcuRole, "ecu"}};
 }
 
 std::optional<ParameterModel::Row> ParameterModel::update(const Value &v, qint64 now)
@@ -65,12 +75,13 @@ std::optional<ParameterModel::Row> ParameterModel::update(const Value &v, qint64
     if (it == m_index.cend()) {
         const int row = int(m_rows.size());
         beginInsertRows({}, row, row);
-        m_rows << Row{v, m_tr->name(v.name), m_tr->value(v.text), m_tr->unit(v.unit), m_tr->group(v.group)};
+        m_rows << Row{v, m_tr->name(v.name), m_tr->value(v.text), m_tr->unit(v.unit), m_tr->group(v.group), 0, 0,
+                      m_decoder->ecuOf(v.group)};
         m_index.insert(v.key, row);
         endInsertRows();
         if (!m_groups.contains(v.group)) {
             m_groups << v.group;
-            m_groups.sort();
+            std::sort(m_groups.begin(), m_groups.end(), groupBefore);
             emit groupsChanged();
         }
         return {};
@@ -128,8 +139,9 @@ ParameterFilter::ParameterFilter(QObject *parent) : QSortFilterProxyModel(parent
 bool ParameterFilter::filterAcceptsRow(int row, const QModelIndex &parent) const
 {
     const auto idx = sourceModel()->index(row, 0, parent);
-    const QString group = idx.data(ParameterModel::GroupRole).toString();
-    if (!m_group.isEmpty() && (m_group.endsWith('/') ? !group.startsWith(m_group) : group != m_group))
+    if (m_ecu && idx.data(ParameterModel::EcuRole).toInt() != m_ecu)
+        return false;
+    if (!m_group.isEmpty() && idx.data(ParameterModel::GroupRole).toString() != m_group)
         return false;
     if (m_changedOnly && idx.data(ParameterModel::ChangesRole).toInt() == 0)
         return false;
@@ -144,8 +156,8 @@ bool ParameterFilter::filterAcceptsRow(int row, const QModelIndex &parent) const
 
 bool ParameterFilter::lessThan(const QModelIndex &a, const QModelIndex &b) const
 {
-    const int c = a.data(ParameterModel::GroupRole).toString().compare(b.data(ParameterModel::GroupRole).toString());
-    return c ? c < 0 : a.row() < b.row();
+    const QString ga = a.data(ParameterModel::GroupRole).toString(), gb = b.data(ParameterModel::GroupRole).toString();
+    return ga == gb ? a.row() < b.row() : ParameterModel::groupBefore(ga, gb);
 }
 
 // ---- ChangeLogModel ----

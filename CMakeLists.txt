@@ -46,7 +46,6 @@ qt_add_qml_module(p407
         qml/ConnectBar.qml
         qml/ConnectHelp.qml
         qml/OverviewPage.qml
-        qml/ParametersPage.qml
         qml/ChangesPage.qml
         qml/EcusPage.qml
         qml/FaultCard.qml

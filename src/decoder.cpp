@@ -128,6 +128,7 @@ Decoder::Decoder(const QString &dataDir)
     for (const auto &gv : live["broadcast"].toArray()) {
         const auto g = gv.toObject();
         const QString group = "IS/" + g["group"].toString();
+        m_groupEcu[group] = group == "IS/MOTOR" ? 0x6A8 : group == "IS/ABS/ESP" ? 0x6AD : 0x752;
         for (const auto &p : g["params"].toArray()) {
             const auto o = p.toObject();
             const quint32 id = o["id"].toInt();
@@ -147,6 +148,7 @@ Decoder::Decoder(const QString &dataDir)
         for (auto z = zones.begin(); z != zones.end(); ++z)
             for (const auto &p : z.value().toArray())
                 ecu.zones[z.key()] << ParamDef::fromJson(p.toObject());
+        m_groupEcu["DIAG/" + ecu.key] = ecu.req;
         m_ecus << ecu;
     }
     m_faultNames = loadJson(dataDir + "/dtc_names.json");
@@ -159,6 +161,7 @@ Decoder::Decoder(const QString &dataDir)
         const quint32 id = f["id"].toInt();
         const QString hexId = QString("%1").arg(id, 3, 16, QChar('0'));
         const QString group = "CAN/" + hexId;
+        m_groupEcu[group] = quint32(f["ecu"].toInt());
         m_frameNames[group] = hexId.toUpper() + " " + f["name"].toString();
         for (const auto &pv : f["params"].toArray()) {
             const auto o = pv.toObject();
@@ -277,6 +280,15 @@ QList<Value> Decoder::decodeZone(quint32 req, const ZonePlan &plan, const QStrin
     v.name = "Zona " + zone.toUpper() + ", raspored nepoznat";
     v.text = v.raw = QString::fromLatin1(data.toHex(' ')).toUpper();
     return {v};
+}
+
+quint32 Decoder::ecuOf(const QString &group) const
+{
+    if (group.startsWith("BSI/"))
+        return 0x752;
+    if (group.startsWith("ECU/"))
+        return group.mid(4).toUInt(nullptr, 16);
+    return m_groupEcu.value(group);
 }
 
 ScanTarget Decoder::target(quint32 req) const

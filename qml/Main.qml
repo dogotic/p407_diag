@@ -55,7 +55,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             currentIndex: root.startPage
             Repeater {
-                model: ["Računala i greške", "Pregled", "Parametri", "Promjene", "Graf"]
+                model: ["Računala", "Pregled", "Promjene"]
                 TabButton {
                     required property string modelData
                     text: modelData
@@ -68,9 +68,7 @@ ApplicationWindow {
             currentIndex: tabs.currentIndex
             EcusPage { id: ecus; active: tabs.currentIndex === 0; problem: bar.problem; startVin: root.startVin }
             OverviewPage { mode: bar.mode; iface: bar.iface; problem: bar.problem }
-            ParametersPage { active: tabs.currentIndex === 2 }
             ChangesPage { }
-            ChartList { active: tabs.currentIndex === 4 }
         }
     }
 

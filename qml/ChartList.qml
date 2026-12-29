@@ -6,8 +6,7 @@ import P407
 ColumnLayout {
     id: page
     property bool active
-    property string group       // prazno = grafovi svih računala
-    property string hint: "Grafove dodaješ oznakom ∿ na stranici Parametri."
+    property int ecu            // računalo čiji se grafovi prikazuju
     property double endTime: Date.now() / 1000
     property double hover: -1   // zajednički kursor za sve grafove
     spacing: 0
@@ -16,7 +15,7 @@ ColumnLayout {
         id: filter
         sourceModel: Backend.parameters
         chartedOnly: true
-        group: page.group
+        ecu: page.ecu
     }
     Timer {
         interval: 250
@@ -45,7 +44,7 @@ ColumnLayout {
         Label {
             Layout.fillWidth: true
             color: Theme.ink2
-            text: page.hint
+            text: "Vrijednosti dodaješ oznakom ∿ na kartici Parametri uživo."
             elide: Text.ElideRight
         }
     }

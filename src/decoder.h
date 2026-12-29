@@ -120,6 +120,8 @@ public:
     ZonePlan planZones(quint32 req, const QMap<QByteArray, QByteArray> &idents) const;
     // data = podaci zone, bez "61 xx". Bez odgovarajućeg rasporeda vraća sirovi zapis.
     static QList<Value> decodeZone(quint32 req, const ZonePlan &plan, const QString &zone, const QByteArray &data);
+    // Računalo kojem grupa pripada; i promet s CAN IS pripada računalu koje ga šalje.
+    quint32 ecuOf(const QString &group) const;
     static QString ecuGroup(quint32 req) { return "ECU/" + QString::number(req, 16).toUpper(); }
 
     // raw = cijeli odgovor, "57 ..." (KWP) ili "59 02 ..." (UDS). Za BSI samo sirovo.
@@ -138,6 +140,7 @@ private:
     QHash<QString, QList<QList<int>>> m_layout;
     QList<BroadcastDef> m_broadcast, m_extra;
     QHash<QString, QString> m_frameNames;
+    QHash<QString, quint32> m_groupEcu;     // samo grupe iz prometa i DIAG/
     QList<ScanTarget> m_targets;
     QList<EcuDef> m_ecus;
     QHash<quint32, QList<EcuModel>> m_models;

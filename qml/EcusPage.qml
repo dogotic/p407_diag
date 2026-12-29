@@ -19,6 +19,13 @@ SplitView {
         && Backend.faults.some(e => e.req === Backend.watchedEcu && e.pins === "3/8")
     readonly property bool watching: isBsi ? linked && !bsiPaused : selected !== 0 && Backend.watchedEcu === selected
 
+    // Grupa parametara odabranog računala; prazno = sve.
+    property string group
+    onSelectedChanged: group = ""
+    // Brže osvježavanje: BSI u petlji čita samo odabranu zonu.
+    readonly property string focusGroup: active && view === 1 && focusBox.visible && focusBox.checked ? group : ""
+    onFocusGroupChanged: Backend.setFocusGroup(focusGroup)
+
     // Poruka o zadnjem čitanju pripada računalu na kojem je pokrenuto.
     property int lastWatched: 0
     Connections {
@@ -111,7 +118,7 @@ SplitView {
                 : Backend.scanText !== "" ? "Skeniram  " + Backend.scanText
                 : Backend.readingFaults ? "Čitam…"
                 : Backend.carText ? Backend.carText
-                : Backend.faults.length === 0 ? "Učitaj spremljeni auto po VIN-u ili pokreni SYSTEM SCAN. Skeniraj samo dok auto stoji." : ""
+                : !Backend.faults.some(e => !e.heard) ? "Učitaj spremljeni auto po VIN-u ili pokreni SYSTEM SCAN. Skeniraj samo dok auto stoji." : ""
         }
         ListView {
             id: side
@@ -143,6 +150,7 @@ SplitView {
                             Layout.fillWidth: true
                             text: "ID " + page.hex(item.modelData.req) + "/" + page.hex(item.modelData.resp) + "  ·  " + item.modelData.pins
                                 + (item.modelData.part ? "  ·  " + item.modelData.part : "")
+                                + (item.modelData.heard ? "  ·  nije skenirano" : "")
                             font.pixelSize: 11
                             elide: Text.ElideRight
                             color: item.highlighted ? "#ffffff" : Theme.ink2
@@ -247,15 +255,19 @@ SplitView {
                 wrapMode: Text.WordWrap
                 color: Theme.ink2
                 text: {
+                    if (page.isBsi && !page.linked && Backend.isActive)
+                        return "▲ Vidi se samo ono što BSI šalje na pinove 6/14. Za sve njegove parametre spoji se na 3/8."
                     if (!page.linked)
                         return "Za čitanje se spoji na pinove " + (page.ecu?.pins ?? "") + ". Prikazano je zadnje poznato stanje."
                     if (page.isBsi)
                         return page.bsiPaused ? "▲ Podaci BSI-a miruju dok se čita drugo računalo." : "● BSI se čita stalno."
                     if (!Backend.hasLiveData(page.selected))
-                        return "Za ovo računalo nema opisanih živih podataka, čitaju se samo greške."
+                        return page.ecu.pins === "6/14" ? "● Prikazano je ono što računalo samo šalje; dijagnostičke vrijednosti nisu opisane."
+                                                         : "Za ovo računalo nema opisanih živih podataka, čitaju se samo greške."
                     if (page.lastWatched === page.selected && Backend.watchText !== "")
                         return ["○", "…", "●", "▲", "✕"][Backend.watchLevel] + " " + Backend.watchText
-                    return "Čitanje uživo nije pokrenuto. Koristi ga samo dok auto stoji."
+                    return page.ecu.pins === "6/14" ? "● Prikazano je ono što računalo samo šalje. „Čitaj uživo“ dodaje dijagnostičke vrijednosti; koristi ga samo dok auto stoji."
+                                                    : "Čitanje uživo nije pokrenuto. Koristi ga samo dok auto stoji."
                 }
             }
             Label {
@@ -298,10 +310,33 @@ SplitView {
                         Layout.fillWidth: true
                         Layout.margins: 8
                         spacing: 12
+                        ComboBox {
+                            id: groupBox
+                            Layout.preferredWidth: 250
+                            textRole: "name"
+                            valueRole: "id"
+                            model: [{ id: "", name: "Sve grupe" }].concat(Backend.groups.filter(g => g.ecu === page.selected))
+                            function sync() { currentIndex = Math.max(0, indexOfValue(page.group)) }
+                            onModelChanged: Qt.callLater(sync)
+                            onActivated: page.group = currentValue
+                            Connections {
+                                target: page
+                                function onGroupChanged() { Qt.callLater(groupBox.sync) }
+                            }
+                        }
                         TextField {
                             id: search
                             Layout.fillWidth: true
                             placeholderText: "Traži po nazivu; ∿ dodaje vrijednost na graf"
+                        }
+                        CheckBox { id: changedBox; text: "Samo promijenjeno" }
+                        CheckBox {
+                            id: focusBox
+                            visible: page.isBsi && Backend.bsiActive && page.group.startsWith("BSI/")
+                                && Backend.groups.some(g => g.id === page.group && g.live)
+                            text: "Čitaj samo ovu grupu"
+                            ToolTip.visible: hovered
+                            ToolTip.text: "Brže osvježavanje; ostale grupe miruju dok je ova kartica otvorena"
                         }
                         Label { text: values.count; color: Theme.ink2 }
                     }
@@ -309,26 +344,31 @@ SplitView {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         active: page.active && page.view === 1
-                        opacity: page.watching ? 1 : 0.55
+                        bsiLive: Backend.bsiActive && !page.bsiPaused
+                        zonesLive: page.watching
                         model: ParameterFilter {
                             id: values
                             sourceModel: Backend.parameters
-                            group: page.selected ? Backend.ecuGroup(page.selected) : "-"
+                            ecu: page.selected
+                            group: page.group
                             search: search.text
+                            changedOnly: changedBox.checked
                         }
                         Label {
                             anchors.centerIn: parent
                             visible: values.count === 0
                             color: Theme.ink2
-                            text: page.watching ? "Čekam podatke…" : "Nema pročitanih vrijednosti."
+                            text: search.text || changedBox.checked ? "Nijedna vrijednost ne odgovara filtru."
+                                : page.watching ? "Čekam podatke…"
+                                : page.linked && Backend.hasLiveData(page.selected) ? "Klikni „Čitaj uživo“ za vrijednosti ovog računala."
+                                : "Nema pročitanih vrijednosti."
                         }
                     }
                 }
 
                 ChartList {
                     active: page.active && page.view === 2
-                    group: page.selected ? Backend.ecuGroup(page.selected) : "-"
-                    hint: "Vrijednosti dodaješ oznakom ∿ na kartici Parametri uživo."
+                    ecu: page.selected
                 }
             }
         }

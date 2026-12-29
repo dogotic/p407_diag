@@ -98,11 +98,15 @@ drugi par i aplikacija će ga sama naći; s dva rade oba para odjednom, svejedno
 
 | Stranica | Sadržaj |
 |---|---|
-| Računala i greške | skeniranje; za odabrano računalo čitanje i brisanje grešaka, parametri uživo i graf |
-| Pregled | odabrani parametri; dodaješ ih znakom ☆ na stranici Parametri |
-| Parametri | sve vrijednosti s tražilicom; „Čitaj samo ovu grupu“ ubrzava osvježavanje |
+| Računala | skeniranje; za odabrano računalo čitanje i brisanje grešaka, njegovi parametri i graf |
+| Pregled | odabrani parametri; dodaješ ih znakom ☆ u parametrima računala |
 | Promjene | što se kada promijenilo, uz vlastite oznake |
-| Graf | jedan graf po mjerenju; dodaješ ih znakom ∿ na stranici Parametri |
+
+**Parametri i graf** pripadaju računalu: odaberi ga na popisu, a mjerenja na njegov graf dodaj znakom ∿.
+Na 6/14 se uz dijagnostičke vrijednosti vidi i sve što računalo samo šalje po CAN-u, bez skeniranja i bez
+klika na „Čitaj uživo“; računalo koje se čuje pojavi se na popisu s oznakom „nije skenirano“. Signali senzora i
+računala kojih nema na popisu prikazani su kod najbližeg, npr. kut volana kod ABS-a. Kod BSI-a „Čitaj samo
+ovu grupu“ ubrzava osvježavanje odabrane grupe.
 
 **SYSTEM SCAN.** Odaberi CAN_1 (6/14) ili CAN_2 (3/8). Aplikacija se po potrebi sama spoji, pričeka taj par
 i skenira ga. Završeno skeniranje zamijeni spremljeni popis samo za taj par; prekinuto ga ne zamjenjuje.

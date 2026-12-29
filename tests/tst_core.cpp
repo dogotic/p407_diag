@@ -137,6 +137,22 @@ private slots:
         }
     }
 
+    void everySignalBelongsToAnEcu()
+    {
+        for (const auto &b : m_dec.broadcast() + m_dec.extraSignals()) {
+            const auto t = m_dec.target(m_dec.ecuOf(b.group));
+            QVERIFY2(t.powertrain || t.req == 0x752, qPrintable(b.key));
+        }
+        QCOMPARE(m_dec.ecuOf("IS/MOTOR"), 0x6A8u);
+        QCOMPARE(m_dec.ecuOf("CAN/208"), 0x6A8u);
+        QCOMPARE(m_dec.ecuOf("CAN/305"), 0x6ADu);
+        QCOMPARE(m_dec.ecuOf("CAN/2f9"), 0x6ADu);   // senzor bez vlastitog računala
+        QCOMPARE(m_dec.ecuOf("CAN/495"), 0x6B5u);
+        QCOMPARE(m_dec.ecuOf("CAN/412"), 0x752u);
+        QCOMPARE(m_dec.ecuOf("BSI/c9"), 0x752u);
+        QCOMPARE(m_dec.ecuOf(Decoder::ecuGroup(0x76D)), 0x76Du);
+    }
+
     void faults()
     {
         const auto p = m_dec.decodeFaults(0x6A8, hx("5702008701c12324"));
