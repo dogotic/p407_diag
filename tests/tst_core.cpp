@@ -1,4 +1,5 @@
 #include "broadcastlistener.h"
+#include "carfile.h"
 #include "decoder.h"
 #include "faulthistory.h"
 #include "kwplink.h"
@@ -182,6 +183,46 @@ private slots:
         QVERIFY(e["items"].toList()[0].toMap()["isNew"].toBool());
         QCOMPARE(e["gone"].toList()[0].toMap()["code"].toString(), "P0087");
         QVERIFY(h.error().isEmpty());
+    }
+
+    void carFile()
+    {
+        const QString vin = "VF36D000000000001", other = "VF36D000000000002";
+        QCOMPARE(CarFile::cleanVin(" vf36d000000000001 "), vin);
+        QVERIFY(CarFile::cleanVin("../../etc/passwd").isEmpty());
+        QVERIFY(CarFile::cleanVin("VF36D00000000000O").isEmpty());
+
+        QTemporaryDir dir;
+        auto ecu = [](quint32 req, const char *pins, const char *part) {
+            return QVariantMap{{"req", req}, {"resp", req - 0x20}, {"ecu", "x"}, {"pins", pins}, {"part", part}};
+        };
+        {
+            CarFile c(dir.path());      // skeniranje prije nego se VIN zna
+            c.replacePair("6/14", {{0x6A8, ecu(0x6A8, "6/14", "stari")}, {0x6AD, ecu(0x6AD, "6/14", "")}});
+            QVERIFY(c.saved().isEmpty());
+            QVERIFY(c.open(vin));
+            QCOMPARE(c.saved(), QStringList{vin});
+            c.replacePair("3/8", {{0x752, ecu(0x752, "3/8", "bsi")}});
+        }
+        {
+            CarFile c(dir.path());      // novo skeniranje bez VIN-a pregazi samo svoj par
+            c.replacePair("6/14", {{0x6A8, ecu(0x6A8, "6/14", "novi")}});
+            QVERIFY(c.open(vin));
+            QCOMPARE(c.ecus().keys(), (QList<quint32>{0x6A8, 0x752}));
+            QVERIFY(c.open(other));     // poznat auto -> drugi auto: ništa se ne prenosi
+            QVERIFY(c.ecus().isEmpty());
+        }
+        CarFile c(dir.path());
+        QVERIFY(c.open(vin));
+        QCOMPARE(c.ecus()[0x6A8], ecu(0x6A8, "6/14", "novi"));
+
+        QFile bad(dir.filePath(other + ".json"));
+        QVERIFY(bad.open(QIODevice::WriteOnly) && bad.write("{") == 1);
+        bad.close();
+        QVERIFY(!c.open(other));        // oštećena datoteka se ne pregazi
+        QVERIFY(!c.error().isEmpty());
+        QCOMPARE(c.vin(), vin);
+        QCOMPARE(QFileInfo(bad.fileName()).size(), 1);
     }
 
     void onlyReadingIsAllowed()

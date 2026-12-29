@@ -51,7 +51,13 @@ QVariantMap FaultHistory::add(const EcuReport &r, const QVariantMap &context)
     e["items"] = items;
     e["gone"] = gone;
     e["previous"] = before["time"];
-    m_last[r.req] = e;
+    adopt(e);
+    return e;
+}
+
+void FaultHistory::adopt(const QVariantMap &e)
+{
+    m_last[e["req"].toUInt()] = e;
 
     QFile f(m_path);
     if (QDir().mkpath(QFileInfo(m_path).absolutePath()) && f.open(QIODevice::Append)
@@ -59,13 +65,4 @@ QVariantMap FaultHistory::add(const EcuReport &r, const QVariantMap &context)
         m_error.clear();
     else
         m_error = "Povijest grešaka nije spremljena: " + f.errorString();
-    return e;
-}
-
-QVariantList FaultHistory::latest() const
-{
-    QVariantList out;
-    for (const auto &e : m_last)
-        out << e;
-    return out;
 }

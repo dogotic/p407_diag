@@ -25,7 +25,10 @@ QString toHex(const QByteArray &b) { return QString::fromLatin1(b.toHex(' ')).to
 QString describe(const KwpLink::Reply &r)
 {
     switch (r.status) {
-    case KwpLink::Negative: return QString("odbijeno, NRC %1").arg(r.nrc, 2, 16, QChar('0')).toUpper();
+    case KwpLink::Negative:
+        if (r.nrc == 0x22)
+            return "uvjeti nisu ispunjeni (NRC 22)";
+        return QString("odbijeno, NRC %1").arg(r.nrc, 2, 16, QChar('0')).toUpper();
     case KwpLink::Timeout: return "nema odgovora";
     default: return r.error;
     }
@@ -89,6 +92,7 @@ void DiagWorker::stop()
     m_faultsWanted = false;
     m_scanQueue.clear();
     m_scanTotal = 0;
+    m_clearReq = 0;
     if (m_live) {
         m_live = false;
         emit liveDiagChanged(false);
@@ -124,6 +128,7 @@ void DiagWorker::scan()
     for (const auto &t : m_decoder->targets())
         if (t.powertrain == (m_mode == Engine))
             m_scanQueue << t;
+    m_fullScan = true;
     m_scanTotal = int(m_scanQueue.size());
     if (!m_timer.isActive())
         m_timer.start(0);
@@ -138,8 +143,21 @@ void DiagWorker::readEcu(quint32 req)
     }
     m_scanQueue << t;
     m_scanTotal = 1;
+    m_fullScan = false;
     if (!m_timer.isActive())
         m_timer.start(0);
+}
+
+void DiagWorker::clearEcu(quint32 req)
+{
+    if (m_scanQueue.isEmpty())
+        m_clearReq = req;
+    readEcu(req);
+}
+
+bool DiagWorker::halted() const
+{
+    return m_abort || (m_mode == Engine ? !m_guard->stationary() : m_guard->moving());
 }
 
 EcuReport DiagWorker::blankReport(quint32 req) const
@@ -158,6 +176,7 @@ void DiagWorker::abortFaults(const QString &why)
         return;
     m_faultsWanted = false;
     m_scanQueue.clear();
+    m_clearReq = 0;
     emit status(Warning, "Čitanje grešaka prekinuto: " + why);
     emit faultsDone();
 }
@@ -179,7 +198,23 @@ void DiagWorker::readReport(KwpLink &link, bool uds, EcuReport &out)
     }
 }
 
-EcuReport DiagWorker::scanOne(const ScanTarget &t)
+void DiagWorker::clearFaults(KwpLink &link, bool uds, EcuReport &out)
+{
+    if (!out.error.isEmpty()) {
+        m_clearError = "greške se ne mogu pročitati (" + out.error + "), pa nisu ni brisane";
+        return;
+    }
+    if (halted()) {
+        m_clearError = "auto se kreće ili je čitanje prekinuto";
+        return;
+    }
+    emit report(out);
+    const auto r = link.clearFaults(uds, 5000, &m_abort);   // bez ponavljanja: novo čitanje pokazuje ishod
+    m_clearError = r.ok() ? QString() : describe(r);
+    readReport(link, uds, out);
+}
+
+EcuReport DiagWorker::scanOne(const ScanTarget &t, bool clear)
 {
     EcuReport out = blankReport(t.req);
     KwpLink link;
@@ -208,6 +243,8 @@ EcuReport DiagWorker::scanOne(const ScanTarget &t)
         const bool uds = session == cmd("1003");
         out.error.clear();
         readReport(link, uds, out);
+        if (clear)
+            clearFaults(link, uds, out);
         link.ask(session == cmd("81") ? cmd("82") : uds ? cmd("1001") : cmd("1081"), 500);
         return out;
     }
@@ -219,19 +256,29 @@ int DiagWorker::stepScan()
     closeWatch();   // isto računalo ne smije imati dvije sesije
     const auto t = m_scanQueue.first();
     emit scanProgress(m_scanTotal - int(m_scanQueue.size()), m_scanTotal, t.name);
+    const bool clear = m_clearReq == t.req;
+    m_clearError = "računalo ne otvara sesiju";
     EcuReport r;
     if (m_mode == Bsi && t.req == 0x752) {   // sesija je već otvorena
         r = blankReport(t.req);
         readReport(m_bsi, false, r);
+        if (clear)
+            clearFaults(m_bsi, false, r);
     } else {
-        r = scanOne(t);
+        r = scanOne(t, clear);
     }
     if (m_abort)
         return -1;
     emit report(r);
+    if (clear) {
+        m_clearReq = 0;
+        emit cleared(t.req, m_clearError);
+    }
     m_scanQueue.removeFirst();
     if (m_scanQueue.isEmpty()) {
         emit scanProgress(m_scanTotal, m_scanTotal, {});
+        if (m_fullScan)
+            emit scanCompleted();
         emit faultsDone();
     }
     return GapMs;
@@ -313,6 +360,14 @@ int DiagWorker::stepBsi()
         m_partNumber = id.ok() && id.data.size() >= 7 ? QString::fromLatin1(id.data.mid(2, 5).toHex()) : QString();
         emitIdent(id.data, fe.ok() ? fe.data : QByteArray());
         m_staticZones = m_decoder->bsiZones('b', 'b');
+        // VIN odmah: skeniranje ide prije ostalih zona, a popis računala sprema se po VIN-u.
+        const auto vin = askBsi(readZone("b0"), 2);
+        if (vin.status == KwpLink::Aborted)
+            return -1;
+        if (vin.ok()) {
+            emit values(m_decoder->decodeBsi("b0", vin.data.mid(2)));
+            m_staticZones.removeAll("b0");
+        }
         m_pollZones.clear();
         for (const auto &z : m_decoder->bsiZones('c', 'd'))
             m_pollZones << Zone{z};
@@ -773,7 +828,6 @@ bool DiagWorker::openWatch()
     if (m_clock.elapsed() < w.retryAt)
         return false;
     // Auto može krenuti i usred otvaranja; stepBsi i stepEngine tada završe čitanje.
-    auto halted = [&] { return m_abort || (m_mode == Engine ? !m_guard->stationary() : m_guard->moving()); };
     KwpLink::Reply r;
     for (const auto &session : w.target.sessions) {
         if (session == cmd("1003"))

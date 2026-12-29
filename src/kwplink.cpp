@@ -72,6 +72,17 @@ KwpLink::Reply KwpLink::ask(const QByteArray &req, int timeoutMs, const std::ato
 {
     if (!isReadOnly(req))
         return {Forbidden, {}, 0, "Zahtjev nije na popisu dopuštenih: " + req.toHex()};
+    return exchange(req, timeoutMs, abort);
+}
+
+// Sve skupine grešaka: KWP 14 FF00, UDS 14 FFFFFF.
+KwpLink::Reply KwpLink::clearFaults(bool uds, int timeoutMs, const std::atomic_bool *abort)
+{
+    return exchange(QByteArray::fromHex(uds ? "14ffffff" : "14ff00"), timeoutMs, abort);
+}
+
+KwpLink::Reply KwpLink::exchange(const QByteArray &req, int timeoutMs, const std::atomic_bool *abort)
+{
     if (m_fd < 0)
         return {Failed, {}, 0, "Veza nije otvorena"};
 

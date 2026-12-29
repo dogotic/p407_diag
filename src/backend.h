@@ -1,5 +1,6 @@
 #pragma once
 #include "broadcastlistener.h"
+#include "carfile.h"
 #include "decoder.h"
 #include "detector.h"
 #include "diagworker.h"
@@ -12,6 +13,7 @@
 #include <QQmlEngine>
 #include <QThread>
 #include <QVariantList>
+#include <functional>
 
 class Backend : public QObject
 {
@@ -38,6 +40,16 @@ class Backend : public QObject
     Q_PROPERTY(int watchedEcu READ watchedEcu NOTIFY watchChanged)
     Q_PROPERTY(int watchLevel READ watchLevel NOTIFY watchChanged)
     Q_PROPERTY(QString watchText READ watchText NOTIFY watchChanged)
+    // Auto čiji je popis računala prikazan; prazan VIN = popis još nije spremljen
+    Q_PROPERTY(QString vin READ vin NOTIFY carChanged)
+    Q_PROPERTY(QString lastVin READ lastVin CONSTANT)
+    Q_PROPERTY(QStringList savedVins READ savedVins NOTIFY carChanged)
+    Q_PROPERTY(QString carText READ carText NOTIFY carChanged)
+    Q_PROPERTY(QString carError READ carError NOTIFY carChanged)
+    // Skeniranje koje čeka da se par pojavi: "is", "bsi" ili prazno
+    Q_PROPERTY(QString pendingScan READ pendingScan NOTIFY faultsChanged)
+    // Ishod zadnjeg brisanja: req, ok, text
+    Q_PROPERTY(QVariantMap clearResult READ clearResult NOTIFY faultsChanged)
     Q_PROPERTY(QString recordingPath READ recordingPath NOTIFY recordingChanged)
     Q_PROPERTY(QString recordingError READ recordingError NOTIFY recordingChanged)
 public:
@@ -60,6 +72,13 @@ public:
     bool readingFaults() const { return m_reading > 0; }
     QString scanText() const { return m_bsi.scan.isEmpty() || m_is.scan.isEmpty() ? m_bsi.scan + m_is.scan
                                                                                 : m_bsi.scan + "  ·  " + m_is.scan; }
+    QString vin() const { return m_car.vin(); }
+    QString lastVin() const;
+    QStringList savedVins() const { return m_car.saved(); }
+    QString carText() const { return m_carText; }
+    QString carError() const { return m_car.error(); }
+    QString pendingScan() const { return !m_pendingScan ? QString() : m_pendingScan == &m_is ? "is" : "bsi"; }
+    QVariantMap clearResult() const { return m_clearResult; }
     int watchedEcu() const { return int(m_watched); }
     int watchLevel() const { return m_watchLevel; }
     QString watchText() const { return m_watchText; }
@@ -76,7 +95,13 @@ public:
     Q_INVOKABLE void setFocusGroup(const QString &group);
     Q_INVOKABLE void readFaults();
     Q_INVOKABLE void scan();
+    // Skeniraj jedan par, "is" ili "bsi"; po potrebi se spoji i pričekaj da se par pojavi.
+    Q_INVOKABLE void systemScan(const QString &pair);
+    Q_INVOKABLE void cancelScan();
+    // Učitaj spremljeni popis računala za taj VIN.
+    Q_INVOKABLE void openCar(const QString &vin);
     Q_INVOKABLE void readEcu(int req);
+    Q_INVOKABLE void clearEcu(int req);
     Q_INVOKABLE void watchEcu(int req);
     Q_INVOKABLE void stopWatching();
     // Grupa parametara računala; završava s "/" kad ih ima više (BSI).
@@ -99,6 +124,7 @@ signals:
     void faultsChanged();
     void recordingChanged();
     void watchChanged();
+    void carChanged();
 
 private:
     explicit Backend(QObject *parent = nullptr);
@@ -112,6 +138,8 @@ private:
         QString text;
         QString scan;
         bool reading = false;
+        bool scanning = false;
+        CarFile::Ecus found;    // odgovorila u skeniranju koje traje
     };
     void setupLink(Link &link);
     void startLink(Link &link, const QString &iface);
@@ -121,7 +149,14 @@ private:
     void linkLost(Link &link);
     void autoDetect();
     void onDetected(const QString &isIface, const QString &bsiIface, const QString &hint);
-    void startReading(void (DiagWorker::*what)());
+    void startReading(Link &link, const std::function<void(DiagWorker *)> &what);
+    void startScan(Link &link);
+    void checkPendingScan();
+    void onScanCompleted(Link &link);
+    void onCleared(quint32 req, const QString &error);
+    void setCar(const QString &vin, const QString &text);
+    void rebuildEcus();
+    Link &linkOf(quint32 req) { return m_decoder.target(req).powertrain ? m_is : m_bsi; }
     void endReading(Link &link);
     void setWatch(quint32 req, int level, const QString &text);
     void onValues(const QList<Value> &values);
@@ -153,6 +188,14 @@ private:
     int m_reading = 0;
     QMap<quint32, QString> m_absent;
     FaultHistory m_faultHistory;
+    CarFile m_car;
+    QMap<quint32, QVariantMap> m_reports;   // zadnje čitanje svakog računala
+    QString m_carText, m_bsiVin;
+    Link *m_pendingScan = nullptr;
+    QTimer m_pendingTimer;
+    int m_pendingTicks = 0;
+    quint32 m_clearing = 0;
+    QVariantMap m_clearResult;
     quint32 m_watched = 0;
     int m_watchToken = 0, m_watchLevel = 0;
     QString m_watchText;

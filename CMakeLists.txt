@@ -21,6 +21,7 @@ qt_add_library(p407core STATIC
     src/broadcastlistener.h src/broadcastlistener.cpp
     src/detector.h src/detector.cpp
     src/faulthistory.h src/faulthistory.cpp
+    src/carfile.h src/carfile.cpp
 )
 target_include_directories(p407core PUBLIC src)
 target_link_libraries(p407core PUBLIC Qt6::Core)
@@ -72,7 +73,8 @@ qt_add_executable(tst_vcan tests/tst_vcan.cpp)
 target_link_libraries(tst_vcan PRIVATE p407core Qt6::Test)
 target_compile_definitions(tst_vcan PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 foreach(scenario bsiSession lateAndPendingReplies bsiReconnects stopDoesNotWaitForTimeout engineOnlyWhileStationary
-         bsiStopsWhenMoving scansEcus watchesCabinEcu watchesUnknownSoftware watchEndsWhenMoving detectsPairs)
+         bsiStopsWhenMoving scansEcus watchesCabinEcu watchesUnknownSoftware watchEndsWhenMoving
+         clearsFaults refusesToClear detectsPairs)
     add_test(NAME vcan.${scenario}
         COMMAND ${CMAKE_SOURCE_DIR}/tests/with_vcan.sh $<TARGET_FILE:tst_vcan> ${scenario})
     set_tests_properties(vcan.${scenario} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 40)

@@ -33,6 +33,8 @@ public slots:
     void readFaults();      // računala s kojima je sesija već poznata
     void scan();            // sva računala na ovom paru pinova
     void readEcu(quint32 req);      // broj dijela i greške jednog računala
+    // Pročitaj (da zapis ostane), obriši pa ponovo pročitaj. Šalje dva izvještaja i cleared().
+    void clearEcu(quint32 req);
     // Čitaj žive zone jednog računala dok traje; BSI-jeve zone za to vrijeme miruju.
     // token se vraća u signalima, da se zakašnjeli signal prošlog čitanja može odbaciti.
     void watch(quint32 req, int token);
@@ -45,6 +47,8 @@ signals:
     void report(const EcuReport &report);
     void scanProgress(int done, int total, const QString &name);
     void faultsDone();      // kraj čitanja grešaka ili skeniranja
+    void scanCompleted();   // skeniranje cijelog para je došlo do kraja, prije faultsDone
+    void cleared(quint32 req, const QString &error);    // prazno = računalo je potvrdilo brisanje
     void lost();            // BSI više ne odgovara
     void liveDiagChanged(bool on);
     void watchStatus(int token, int level, const QString &text);
@@ -91,7 +95,9 @@ private:
     void readBsiFaults();
     void readEngineFaults();
     int stepScan();
-    EcuReport scanOne(const ScanTarget &t);
+    EcuReport scanOne(const ScanTarget &t, bool clear);
+    void clearFaults(KwpLink &link, bool uds, EcuReport &out);
+    bool halted() const;           // prekid ili auto više ne stoji
     int stepWatch();
     bool openWatch();              // false = čeka ponovni pokušaj ili je čitanje završeno
     void closeWatch();             // zatvara samo sesiju; čitanje je poslije ponovo otvori
@@ -117,6 +123,9 @@ private:
     bool m_faultsWanted = false;
     QList<ScanTarget> m_scanQueue;
     int m_scanTotal = 0;
+    bool m_fullScan = false;
+    quint32 m_clearReq = 0;
+    QString m_clearError;
     int m_scanTimeout = 1000;
 
     // BSI

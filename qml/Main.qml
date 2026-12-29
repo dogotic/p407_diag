@@ -13,6 +13,8 @@ ApplicationWindow {
     property bool startScan: false
     property bool startDiag: false
     property int startPage: 0
+    property string startVin
+    property string startSystemScan
     property int startEcu: 0
     property int startEcuView: 1
 
@@ -53,7 +55,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             currentIndex: root.startPage
             Repeater {
-                model: ["Pregled", "Parametri", "Promjene", "Graf", "Računala i greške"]
+                model: ["Računala i greške", "Pregled", "Parametri", "Promjene", "Graf"]
                 TabButton {
                     required property string modelData
                     text: modelData
@@ -64,16 +66,20 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             currentIndex: tabs.currentIndex
+            EcusPage { id: ecus; active: tabs.currentIndex === 0; problem: bar.problem; startVin: root.startVin }
             OverviewPage { mode: bar.mode; iface: bar.iface; problem: bar.problem }
-            ParametersPage { active: tabs.currentIndex === 1 }
+            ParametersPage { active: tabs.currentIndex === 2 }
             ChangesPage { }
-            ChartList { active: tabs.currentIndex === 3 }
-            EcusPage { id: ecus; active: tabs.currentIndex === 4 }
+            ChartList { active: tabs.currentIndex === 4 }
         }
     }
 
     Component.onCompleted: {
-        if (startConnected)
+        if (startVin)
+            Backend.openCar(startVin)
+        if (startSystemScan)
+            Backend.systemScan(startSystemScan)
+        else if (startConnected)
             bar.connectNow()
         if (startRecording)
             Backend.startRecording()
@@ -90,7 +96,7 @@ ApplicationWindow {
             else if (root.startFaults)
                 Backend.readFaults()
             if (root.startEcu) {
-                tabs.currentIndex = 4
+                tabs.currentIndex = 0
                 ecus.open(root.startEcu, root.startEcuView)
             }
             root.startDiag = root.startScan = root.startFaults = false

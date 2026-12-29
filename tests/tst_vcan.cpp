@@ -435,6 +435,72 @@ private slots:
         QCOMPARE(motor.log().size(), sent);
     }
 
+    void clearsFaults()
+    {
+        FakeEcu bsiEcu(0x752, 0x652, bsi);
+        std::atomic_bool erased{false};
+        FakeEcu kwp(0x75C, 0x65C, [&](const QByteArray &q) -> QList<QByteArray> {
+            if (q == hx("10c0")) return {hx("50c0")};
+            if (q == hx("2180")) return {hx("6180966111222200")};
+            if (q == hx("17ff00")) return {erased ? hx("5700") : hx("570100870 1")};
+            if (q == hx("14ff00")) { erased = true; return {hx("7f1478"), hx("54ff00")}; }
+            return {hx("5081")};
+        });
+        FakeEcu uds(0x744, 0x644, [](const QByteArray &q) -> QList<QByteArray> {
+            if (q == hx("1003")) return {hx("5003003201f4")};
+            if (q == hx("190209")) return {hx("5902ffd7000009")};
+            return {QByteArray(1, 0x7f) + q[0] + char(0x22)};      // i brisanje odbija
+        });
+        QSignalSpy reports(m_worker, &DiagWorker::report);
+        QSignalSpy cleared(m_worker, &DiagWorker::cleared);
+        QSignalSpy completed(m_worker, &DiagWorker::scanCompleted);
+        run([this] { m_worker->startBsi("vcan0"); });
+        run([this] { m_worker->clearEcu(0x75C); });
+        QTRY_COMPARE_WITH_TIMEOUT(cleared.size(), 1, 8000);
+        QCOMPARE(cleared[0][0].toUInt(), 0x75Cu);
+        QVERIFY(cleared[0][1].toString().isEmpty());
+        QCOMPARE(reports.size(), 2);
+        QCOMPARE(reports[0][0].value<EcuReport>().faults.size(), 1);    // zapisano prije brisanja
+        QCOMPARE(reports[1][0].value<EcuReport>().faults.size(), 0);
+        QCOMPARE(kwp.count("14ff00"), 1);
+
+        run([this] { m_worker->clearEcu(0x744); });
+        QTRY_COMPARE_WITH_TIMEOUT(cleared.size(), 2, 8000);
+        QVERIFY(cleared[1][1].toString().contains("22"));
+        QCOMPARE(uds.count("14ffffff"), 1);
+
+        // Obično čitanje poslije brisanja ne smije ponovo brisati, ni ostala računala.
+        run([this] { m_worker->readEcu(0x75C); });
+        QTRY_COMPARE_WITH_TIMEOUT(reports.size(), 5, 5000);
+        QCOMPARE(kwp.count("14ff00"), 1);
+        QCOMPARE(bsiEcu.count("14ff00"), 0);
+        QVERIFY(completed.isEmpty());       // jedno računalo nije skeniranje para
+    }
+
+    void refusesToClear()
+    {
+        FakeEcu motor(0x6A8, 0x688, [](const QByteArray &q) -> QList<QByteArray> {
+            if (q == hx("81")) return {hx("c1d08f")};
+            if (q == hx("82")) return {hx("c2")};
+            return {QByteArray(1, 0x7f) + q[0] + char(0x12)};      // greške se ne daju pročitati
+        });
+        QSignalSpy done(m_worker, &DiagWorker::faultsDone);
+        QSignalSpy cleared(m_worker, &DiagWorker::cleared);
+        run([this] { m_worker->startEngine("vcan0"); });
+        m_guard.update(500);
+        run([this] { m_worker->clearEcu(0x6A8); });     // auto se kreće
+        QTRY_COMPARE(done.size(), 1);
+        QVERIFY(motor.log().isEmpty());
+
+        m_speed = 0;
+        m_guard.update(0);
+        m_speedTimer.start(100);
+        run([this] { m_worker->clearEcu(0x6A8); });
+        QTRY_COMPARE_WITH_TIMEOUT(cleared.size(), 1, 5000);
+        QVERIFY(!cleared[0][1].toString().isEmpty());
+        QCOMPARE(motor.count("14ff00"), 0);             // bez zapisa se ne briše
+    }
+
     void detectsPairs()
     {
         // vcan1 = CAN IS s prometom, vcan0 = tihi par na kojem je BSI.

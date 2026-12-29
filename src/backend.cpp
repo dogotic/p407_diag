@@ -43,10 +43,23 @@ Backend *Backend::create(QQmlEngine *, QJSEngine *) { return new Backend; }
 
 static QString dataPath() { return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation); }
 
+// Popisi računala i povijest grešaka po VIN-u, na mjestu koje se lako nađe.
+static QString carsPath()
+{
+    const QString dir = QDir::homePath() + "/.p407diag/auti", old = dataPath() + "/auti";
+    if (!QFileInfo::exists(dir) && QFileInfo::exists(old)) {    // ranije verzije
+        QDir().mkpath(QFileInfo(dir).absolutePath());
+        if (!QDir().rename(old, dir))
+            return old;     // npr. drugi disk: radi dalje sa starom mapom
+    }
+    return dir;
+}
+
 Backend::Backend(QObject *parent)
     : QObject(parent), m_decoder(DataDir), m_tr(QString(DataDir) + "/prijevod_hr.json"),
       m_listener(new BroadcastListener(&m_decoder, &m_guard)), m_detector(new Detector),
-      m_params(&m_tr, this), m_log(this), m_history(this), m_faultHistory(dataPath() + "/greske.jsonl")
+      m_params(&m_tr, this), m_log(this), m_history(this), m_faultHistory(dataPath() + "/greske.jsonl"),
+      m_car(carsPath())
 {
     m_tr.addGroups(m_decoder.frameNames());
     QHash<QString, QString> ecuGroups;
@@ -55,7 +68,6 @@ Backend::Backend(QObject *parent)
     m_tr.addGroups(ecuGroups);
     m_params.pinned = loadSet("pinned", DefaultPins);
     m_params.charted = loadSet("charted", DefaultCharts);
-    m_faults = m_faultHistory.latest();
 
     m_bsi.pins = "3/8";
     m_is.pins = "6/14";
@@ -84,6 +96,8 @@ Backend::Backend(QObject *parent)
     m_detector->moveToThread(&m_detectThread);
     connect(&m_detectThread, &QThread::finished, m_detector, &QObject::deleteLater);
     connect(m_detector, &Detector::detected, this, &Backend::onDetected);
+    m_pendingTimer.setInterval(250);
+    connect(&m_pendingTimer, &QTimer::timeout, this, &Backend::checkPendingScan);
     m_autoTimer.setInterval(1500);
     connect(&m_autoTimer, &QTimer::timeout, this, &Backend::autoDetect);
 
@@ -121,6 +135,8 @@ void Backend::setupLink(Link &link)
     });
     connect(link.worker, &DiagWorker::values, this, &Backend::onValues);
     connect(link.worker, &DiagWorker::report, this, &Backend::onReport);
+    connect(link.worker, &DiagWorker::scanCompleted, this, [this, &link] { onScanCompleted(link); });
+    connect(link.worker, &DiagWorker::cleared, this, &Backend::onCleared);
     connect(link.worker, &DiagWorker::faultsDone, this, [this, &link] { endReading(link); });
     connect(link.worker, &DiagWorker::scanProgress, this, [this, &link](int done, int total, const QString &name) {
         link.scan = done < total ? QString("%1: %2/%3 %4").arg(link.pins).arg(done + 1).arg(total).arg(name) : QString();
@@ -292,6 +308,7 @@ void Backend::connectTo(const QString &iface, const QString &mode)
     m_params.clear();
     m_history.clear();
     m_guard.reset();
+    m_bsiVin.clear();
     m_mode = mode;
     m_connected = true;
     emit connectedChanged();
@@ -307,6 +324,7 @@ void Backend::connectTo(const QString &iface, const QString &mode)
 void Backend::disconnectFrom()
 {
     m_autoTimer.stop();
+    cancelScan();
     m_detector->abort();
     m_detecting = false;
     m_connected = false;
@@ -341,6 +359,15 @@ void Backend::onValues(const QList<Value> &values)
 {
     if (!m_connected)
         return;  // zaostalo iz radne niti nakon odspajanja
+    for (const auto &v : values) {
+        if (v.key != "BSI/b0/0")
+            continue;
+        if (const QString vin = CarFile::cleanVin(v.text); !vin.isEmpty() && vin != m_bsiVin) {
+            m_bsiVin = vin;
+            if (vin != m_car.vin())
+                setCar(vin, "VIN pročitan iz auta.");
+        }
+    }
     const auto now = QDateTime::currentDateTime();
     const double t = double(now.toMSecsSinceEpoch()) / 1000;
     for (const auto &v : values) {
@@ -383,17 +410,13 @@ void Backend::addMark(const QString &text)
 
 // ---- Greške ----
 
-void Backend::startReading(void (DiagWorker::*what)())
+void Backend::startReading(Link &link, const std::function<void(DiagWorker *)> &what)
 {
-    if (readingFaults())
+    if (link.iface.isEmpty() || link.reading)
         return;
-    for (Link *l : {&m_bsi, &m_is}) {
-        if (l->iface.isEmpty())
-            continue;
-        l->reading = true;
-        ++m_reading;
-        QMetaObject::invokeMethod(l->worker, what);
-    }
+    link.reading = true;
+    ++m_reading;
+    QMetaObject::invokeMethod(link.worker, [w = link.worker, what] { what(w); });
     emit faultsChanged();
 }
 
@@ -403,21 +426,190 @@ void Backend::endReading(Link &link)
         link.reading = false;
         --m_reading;
     }
+    if (link.scanning) {    // scanCompleted nije stigao
+        link.scanning = false;
+        m_carText = "Skeniranje nije završeno, popis nije zamijenjen.";
+        emit carChanged();
+    }
+    if (m_clearing && &linkOf(m_clearing) == &link)
+        onCleared(m_clearing, "prekinuto je; pročitaj greške ponovo da vidiš stanje");
     link.scan.clear();
     emit faultsChanged();
 }
 
-void Backend::readFaults() { startReading(&DiagWorker::readFaults); }
-void Backend::scan() { startReading(&DiagWorker::scan); }
+void Backend::readFaults()
+{
+    if (readingFaults())
+        return;
+    for (Link *l : {&m_bsi, &m_is})
+        startReading(*l, &DiagWorker::readFaults);
+}
+
+void Backend::scan()
+{
+    if (readingFaults())
+        return;
+    for (Link *l : {&m_bsi, &m_is})
+        startScan(*l);
+}
+
+void Backend::startScan(Link &link)
+{
+    if (link.iface.isEmpty() || link.reading)
+        return;
+    link.scanning = true;
+    link.found.clear();
+    m_absent.removeIf([&](auto it) { return &linkOf(it.key()) == &link; });
+    m_carText.clear();
+    emit carChanged();
+    startReading(link, &DiagWorker::scan);
+}
+
+void Backend::systemScan(const QString &pair)
+{
+    if (readingFaults())
+        return;
+    Link &l = pair == "is" ? m_is : m_bsi;
+    // Ručni način drži jedan par; automatski sam nađe traženi, i nakon prebacivanja žica.
+    if (!m_connected || (l.iface.isEmpty() && m_mode != "auto"))
+        connectTo({}, "auto");
+    m_pendingScan = &l;
+    m_pendingTicks = 0;
+    m_pendingTimer.start();
+    emit faultsChanged();
+}
+
+void Backend::cancelScan()
+{
+    m_pendingTimer.stop();
+    m_pendingScan = nullptr;
+    emit faultsChanged();
+}
+
+void Backend::checkPendingScan()
+{
+    if (!m_pendingScan || m_pendingScan->iface.isEmpty() || readingFaults())
+        return;
+    // Na CAN IS prvo mora stići brzina. Ako ne stigne, radna nit sama javi razlog.
+    if (m_pendingScan == &m_is && !m_guard.known() && ++m_pendingTicks < 12)
+        return;
+    Link &l = *m_pendingScan;
+    cancelScan();
+    startScan(l);
+}
+
+void Backend::onScanCompleted(Link &link)
+{
+    if (!link.scanning)
+        return;   // zaostalo nakon odspajanja
+    link.scanning = false;
+    if (link.found.isEmpty()) {
+        m_carText = "Nijedno računalo nije odgovorilo, popis nije zamijenjen. Provjeri kontakt.";
+    } else {
+        m_car.replacePair(link.pins, link.found);
+        m_carText = QString("Nađeno računala na %1: %2. ").arg(link.pins).arg(link.found.size())
+                  + (m_car.vin().isEmpty() ? "Za spremanje upiši VIN." : m_car.error().isEmpty() ? "Popis je spremljen." : "");
+    }
+    rebuildEcus();
+    emit carChanged();
+}
 
 void Backend::readEcu(int req)
 {
-    Link &l = m_decoder.target(quint32(req)).powertrain ? m_is : m_bsi;
+    if (!readingFaults())
+        startReading(linkOf(quint32(req)), [req](DiagWorker *w) { w->readEcu(quint32(req)); });
+}
+
+void Backend::clearEcu(int req)
+{
+    Link &l = linkOf(quint32(req));
     if (readingFaults() || l.iface.isEmpty())
         return;
-    l.reading = true;
-    ++m_reading;
-    QMetaObject::invokeMethod(l.worker, [w = l.worker, req] { w->readEcu(quint32(req)); });
+    m_clearing = quint32(req);
+    m_clearResult.clear();
+    startReading(l, [req](DiagWorker *w) { w->clearEcu(quint32(req)); });
+}
+
+void Backend::onCleared(quint32 req, const QString &error)
+{
+    if (m_clearing != req)
+        return;
+    m_clearing = 0;
+    const auto left = m_reports.value(req);
+    const auto count = left["items"].toList().size();
+    QString text;
+    if (!error.isEmpty())
+        text = "Brisanje nije potvrđeno: " + error;
+    else if (!left["error"].toString().isEmpty())
+        text = "Računalo je potvrdilo brisanje, ali ponovno čitanje nije uspjelo.";
+    else if (count)
+        text = QString("Računalo je potvrdilo brisanje. Preostalo grešaka: %1 (vjerojatno su kvarovi i dalje prisutni).").arg(count);
+    else
+        text = "Greške su obrisane.";
+    m_clearResult = {{"req", req}, {"ok", error.isEmpty()}, {"text", text}};
+    emit faultsChanged();
+}
+
+// ---- Auto (popis računala po VIN-u) ----
+
+QString Backend::lastVin() const { return CarFile::cleanVin(QSettings().value("vin").toString()); }
+
+void Backend::openCar(const QString &text)
+{
+    const QString vin = CarFile::cleanVin(text);
+    if (vin.isEmpty()) {
+        m_carText = "VIN mora imati 17 znakova (bez slova I, O i Q).";
+    } else if (!m_bsiVin.isEmpty() && vin != m_bsiVin) {
+        m_carText = "Spojen je auto s drugim VIN-om (" + m_bsiVin + "). Odspoji se pa učitaj ovaj.";
+    } else {
+        setCar(vin, {});
+        return;
+    }
+    emit carChanged();
+}
+
+void Backend::setCar(const QString &vin, const QString &text)
+{
+    const bool unsaved = m_car.vin().isEmpty();
+    if (!m_car.open(vin)) {
+        m_carText.clear();
+        emit carChanged();
+        return;
+    }
+    // Povijest grešaka je svaka za svoj auto; već pročitano ide s popisom.
+    const auto before = m_reports;
+    m_faultHistory = FaultHistory(m_car.path("_greske.jsonl"));
+    m_reports = m_faultHistory.latest();
+    if (unsaved) {
+        for (auto it = before.begin(); it != before.end(); ++it) {
+            if (it.value()["error"].toString().isEmpty())
+                m_faultHistory.adopt(it.value());
+            m_reports[it.key()] = it.value();
+        }
+    } else {
+        m_absent.clear();
+    }
+    QSettings().setValue("vin", vin);
+    m_carText = text;
+    if (m_car.ecus().isEmpty())
+        m_carText += (text.isEmpty() ? "" : " ") + u"Nema spremljenih računala, pokreni SYSTEM SCAN."_s;
+    else
+        m_carText += (text.isEmpty() ? "" : " ") + QString("Računala na popisu: %1.").arg(m_car.ecus().size());
+    rebuildEcus();
+    emit carChanged();
+}
+
+void Backend::rebuildEcus()
+{
+    m_faults.clear();
+    for (const auto &e : m_car.ecus()) {
+        auto m = m_reports.value(e["req"].toUInt());
+        const QString part = m["part"].toString();
+        m.insert(e);
+        if (!part.isEmpty())
+            m["part"] = part;
+        m_faults << m;
+    }
     emit faultsChanged();
 }
 
@@ -466,7 +658,7 @@ bool Backend::hasLiveData(int req) const
 
 void Backend::onReport(const EcuReport &r)
 {
-    if (!r.answered && r.error.isEmpty()) {
+    if (!r.answered && (r.error.isEmpty() || !m_car.ecus().contains(r.req))) {
         m_absent.insert(r.req, r.name);
         emit faultsChanged();
         return;
@@ -485,14 +677,13 @@ void Backend::onReport(const EcuReport &r)
     put("okretaji", isActive(), "IS/208/1.7-2.0");
 
     const auto entry = m_faultHistory.add(r, context);
-    qsizetype i = 0;
-    while (i < m_faults.size() && m_faults[i].toMap()["req"].toUInt() != r.req)
-        ++i;
-    if (i < m_faults.size())
-        m_faults[i] = entry;
-    else
-        m_faults << entry;
-    emit faultsChanged();
+    m_reports[r.req] = entry;
+    const auto t = m_decoder.target(r.req);
+    const QVariantMap ecu{{"req", r.req}, {"resp", t.resp}, {"ecu", r.name}, {"pins", entry["pins"]}, {"part", entry["part"]}};
+    if (Link &l = linkOf(r.req); l.scanning)
+        l.found[r.req] = ecu;
+    m_car.put(ecu);
+    rebuildEcus();
 }
 
 // ---- CSV ----

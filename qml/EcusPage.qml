@@ -7,6 +7,8 @@ import P407
 SplitView {
     id: page
     property bool active
+    property string startVin
+    property string problem         // zašto CAN nije spreman
     property int selected: 0        // adresa zahtjeva; 0 = ništa
     property int view: 0            // 0 greške, 1 vrijednosti, 2 graf
     readonly property var ecu: Backend.faults.find(e => e.req === selected) ?? null
@@ -27,6 +29,7 @@ SplitView {
         }
     }
 
+    function hex(id) { return Number(id).toString(16).toUpperCase() }
     function open(req, view) {
         selected = req
         page.view = view
@@ -35,22 +38,58 @@ SplitView {
     }
 
     ColumnLayout {
-        SplitView.preferredWidth: 290
-        SplitView.minimumWidth: 220
+        SplitView.preferredWidth: 330
+        SplitView.minimumWidth: 280
         spacing: 0
-        ColumnLayout {
+        GridLayout {
             Layout.fillWidth: true
             Layout.margins: 8
-            Button {
+            columns: 2
+            Label { Layout.columnSpan: 2; text: "VIN auta (upiši ili odaberi spremljeni)"; color: Theme.ink2 }
+            ComboBox {
+                id: vinBox
                 Layout.fillWidth: true
-                text: "Skeniraj računala"
-                highlighted: true
-                enabled: (Backend.bsiActive || Backend.isActive) && !Backend.readingFaults
-                onClicked: Backend.scan()
+                editable: true
+                model: Backend.savedVins
+                Component.onCompleted: editText = page.startVin || Backend.vin || Backend.lastVin
+                onAccepted: Backend.openCar(editText)
+                onActivated: Backend.openCar(currentText)
+                Connections {
+                    target: Backend
+                    property string shown
+                    function onCarChanged() {
+                        if (Backend.vin !== shown)
+                            Qt.callLater(() => vinBox.editText = Backend.vin)
+                        shown = Backend.vin
+                    }
+                }
                 ToolTip.visible: hovered
-                ToolTip.text: "Pita sva računala na spojenom paru pinova za broj dijela i greške"
+                ToolTip.text: "VIN auta: upiši ga ili odaberi spremljeni. Na pinovima 3/8 pročita se sam iz BSI-a."
             }
             Button {
+                text: "Učitaj"
+                enabled: vinBox.editText.trim() !== "" && !Backend.readingFaults
+                onClicked: Backend.openCar(vinBox.editText)
+            }
+            ComboBox {
+                id: pairBox
+                Layout.fillWidth: true
+                textRole: "text"
+                valueRole: "value"
+                enabled: Backend.pendingScan === "" && !Backend.readingFaults
+                model: [{ text: "CAN_1 (6/14)", value: "is" }, { text: "CAN_2 (3/8)", value: "bsi" }]
+            }
+            Button {
+                readonly property bool pending: Backend.pendingScan !== ""
+                text: pending ? "Odustani" : "SYSTEM SCAN"
+                highlighted: !pending
+                enabled: pending || (Backend.interfaces.some(i => i.up) && !Backend.readingFaults)
+                onClicked: pending ? Backend.cancelScan() : Backend.systemScan(pairBox.currentValue)
+                ToolTip.visible: hovered
+                ToolTip.text: "Nađi sva računala na odabranom paru i zamijeni spremljeni popis za taj par"
+            }
+            Button {
+                Layout.columnSpan: 2
                 Layout.fillWidth: true
                 text: "Greške: samo BSI, motor i ABS"
                 enabled: (Backend.bsiActive || Backend.isActive) && !Backend.readingFaults
@@ -64,11 +103,15 @@ SplitView {
             Layout.bottomMargin: 8
             visible: text !== ""
             wrapMode: Text.WordWrap
-            color: Backend.faultsError !== "" ? Theme.critical : Theme.ink2
-            text: Backend.faultsError !== "" ? Backend.faultsError
+            color: Backend.faultsError || Backend.carError ? Theme.critical : Theme.ink2
+            text: Backend.carError ? Backend.carError
+                : Backend.faultsError !== "" ? Backend.faultsError
+                : Backend.pendingScan === "is" ? "Čekam promet na pinovima 6/14… Ako su žice na 3/8, prebaci ih s ugašenim kontaktom."
+                : Backend.pendingScan === "bsi" ? "Čekam BSI na pinovima 3/8… Ako su žice na 6/14, prebaci ih s ugašenim kontaktom."
                 : Backend.scanText !== "" ? "Skeniram  " + Backend.scanText
                 : Backend.readingFaults ? "Čitam…"
-                : Backend.faults.length === 0 ? "Popis se puni skeniranjem. Skeniraj samo dok auto stoji." : ""
+                : Backend.carText ? Backend.carText
+                : Backend.faults.length === 0 ? "Učitaj spremljeni auto po VIN-u ili pokreni SYSTEM SCAN. Skeniraj samo dok auto stoji." : ""
         }
         ListView {
             id: side
@@ -98,7 +141,8 @@ SplitView {
                         }
                         Label {
                             Layout.fillWidth: true
-                            text: "pinovi " + item.modelData.pins + (item.modelData.part ? "  ·  " + item.modelData.part : "")
+                            text: "ID " + page.hex(item.modelData.req) + "/" + page.hex(item.modelData.resp) + "  ·  " + item.modelData.pins
+                                + (item.modelData.part ? "  ·  " + item.modelData.part : "")
                             font.pixelSize: 11
                             elide: Text.ElideRight
                             color: item.highlighted ? "#ffffff" : Theme.ink2
@@ -110,7 +154,7 @@ SplitView {
                         color: item.highlighted ? "#ffffff" : Theme.good
                     }
                     Label {
-                        text: item.modelData.error ? "✕" : item.count ? "▲ " + item.count : "✓"
+                        text: item.modelData.error ? "✕" : item.count ? "▲ " + item.count : item.modelData.time ? "✓" : ""
                         color: item.highlighted ? "#ffffff" : Theme.ink
                     }
                 }
@@ -132,9 +176,17 @@ SplitView {
 
         Label {
             anchors.centerIn: parent
-            visible: page.ecu === null
+            visible: page.ecu === null && !connectHelp.visible
             color: Theme.ink2
-            text: Backend.faults.length ? "Odaberi računalo s popisa." : "Skeniraj računala pa odaberi jedno s popisa."
+            text: Backend.faults.length ? "Odaberi računalo s popisa." : "Učitaj auto po VIN-u ili pokreni SYSTEM SCAN."
+        }
+        ConnectHelp {
+            id: connectHelp
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, parent.width - 24)
+            visible: page.ecu === null && !Backend.connected && page.problem !== ""
+            mode: "auto"
+            problem: page.problem
         }
 
         ColumnLayout {
@@ -149,7 +201,7 @@ SplitView {
                 Label {
                     Layout.fillWidth: true
                     Layout.leftMargin: 4
-                    text: page.ecu?.ecu ?? ""
+                    text: page.ecu ? page.ecu.ecu + "  (ID " + page.hex(page.ecu.req) + ")" : ""
                     font { pixelSize: 18; bold: true }
                     elide: Text.ElideRight
                 }
@@ -159,6 +211,16 @@ SplitView {
                     onClicked: {
                         page.view = 0
                         Backend.readEcu(page.selected)
+                    }
+                }
+                Button {
+                    text: "Obriši greške…"
+                    enabled: page.linked && !Backend.readingFaults
+                    onClicked: {
+                        clearDialog.req = page.selected
+                        clearDialog.ecuName = page.ecu.ecu
+                        clearDialog.pins = page.ecu.pins
+                        clearDialog.open()
                     }
                 }
                 Button {
@@ -196,14 +258,24 @@ SplitView {
                     return "Čitanje uživo nije pokrenuto. Koristi ga samo dok auto stoji."
                 }
             }
+            Label {
+                Layout.fillWidth: true
+                Layout.leftMargin: 12
+                Layout.rightMargin: 12
+                Layout.bottomMargin: 6
+                visible: Backend.clearResult.req === page.selected && !Backend.readingFaults
+                wrapMode: Text.WordWrap
+                font.bold: true
+                text: visible ? (Backend.clearResult.ok ? "✓ " : "✕ ") + Backend.clearResult.text : ""
+            }
             TabBar {
                 id: tabs
                 Layout.fillWidth: true
                 currentIndex: page.view
                 onCurrentIndexChanged: page.view = currentIndex
                 TabButton { text: "Greške" }
-                TabButton { text: "Vrijednosti uživo" }
-                TabButton { text: "Graf" }
+                TabButton { text: "Parametri uživo" }
+                TabButton { text: "Graf uživo" }
             }
             StackLayout {
                 Layout.fillWidth: true
@@ -256,9 +328,39 @@ SplitView {
                 ChartList {
                     active: page.active && page.view === 2
                     group: page.selected ? Backend.ecuGroup(page.selected) : "-"
-                    hint: "Vrijednosti dodaješ oznakom ∿ na kartici Vrijednosti uživo."
+                    hint: "Vrijednosti dodaješ oznakom ∿ na kartici Parametri uživo."
                 }
             }
+        }
+    }
+
+    Dialog {
+        id: clearDialog
+        property int req
+        property string ecuName
+        property string pins
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: 480
+        modal: true
+        title: "Brisanje grešaka: " + ecuName
+        ColumnLayout {
+            anchors.fill: parent
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: "Obrisat će se sve greške u ovom računalu. Prije brisanja aplikacija ih pročita i zapiše u povijest, a nakon brisanja pročita ponovo.\n\n"
+                    + "Kontakt mora biti uključen, motor ugašen, a auto mora stajati."
+                    + (clearDialog.pins === "3/8" && !Backend.isActive ? "\n\n▲ Na pinovima 3/8 aplikacija ne vidi brzinu, pa sam provjeri da auto stoji." : "")
+            }
+        }
+        footer: DialogButtonBox {
+            Button { text: "Odustani"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button { text: "Obriši greške"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+        }
+        onAccepted: {
+            page.view = 0
+            Backend.clearEcu(req)
         }
     }
 }

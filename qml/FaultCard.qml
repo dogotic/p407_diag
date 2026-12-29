@@ -23,6 +23,7 @@ Rectangle {
             spacing: 12
             Label {
                 text: ecu.modelData.error ? "✕ " + ecu.modelData.error
+                    : !ecu.modelData.time ? "Greške još nisu pročitane"
                     : ecu.items.length === 0 ? "✓ Nema grešaka" : "▲ Broj grešaka: " + ecu.items.length
             }
             Label {
@@ -30,7 +31,7 @@ Rectangle {
                 color: Theme.ink2
                 elide: Text.ElideRight
                 text: [ecu.modelData.part ? "dio " + ecu.modelData.part : "", "pinovi " + ecu.modelData.pins,
-                       ecu.when(ecu.modelData.time)].concat(Object.keys(ecu.context).map(k => k + " " + ecu.context[k]))
+                       ecu.modelData.time ? ecu.when(ecu.modelData.time) : ""].concat(Object.keys(ecu.context).map(k => k + " " + ecu.context[k]))
                       .filter(s => s !== "").join("  ·  ")
             }
         }

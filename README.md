@@ -3,8 +3,9 @@
 Desktop aplikacija za Linux koja preko CAN sabirnice čita podatke iz Peugeota 407 (2.0 HDi, 2008.):
 BSI, motor, ABS i ostala računala. Qt 6 (C++/QML) i SocketCAN.
 
-**Samo čita.** Ne briše greške, ne mijenja konfiguraciju i ne pokreće aktuatore: svaki zahtjev mora
-biti na popisu dopuštenih (`KwpLink::isReadOnly`), sve ostalo se odbija prije slanja.
+**Na autu mijenja samo jedno: briše greške, i to tek kad to izričito potvrdiš.** Ne mijenja konfiguraciju
+i ne pokreće aktuatore. Svaki drugi zahtjev mora biti na popisu dopuštenih za čitanje
+(`KwpLink::isReadOnly`), sve ostalo se odbija prije slanja.
 
 ![Pregled s oba para spojena](docs/pregled.png)
 
@@ -12,6 +13,8 @@ biti na popisu dopuštenih (`KwpLink::isReadOnly`), sve ostalo se odbija prije s
 
 - oko 460 parametara BSI-a uživo: napajanje, vrata, svjetla, gorivo, temperature, servis, ključevi…
 - promet s CAN IS: okretaji, brzina, kotači, kočnice i ostali signali, samo slušanjem
+- SYSTEM SCAN odabranog para i popis računala spremljen po VIN-u, da se ne skenira svaki put
+- brisanje grešaka po računalu, uz zapis prije brisanja i ponovno čitanje poslije
 - skeniranje do 26 računala: broj dijela i greške, uz povijest (što je novo, a što nestalo)
 - odabir računala s popisa: čitanje njegovih grešaka, vrijednosti uživo i graf (motor, ABS, klima, airbag…)
 - zapis promjena s vlastitim oznakama, npr. „upalio kratka svjetla“
@@ -31,6 +34,7 @@ biti na popisu dopuštenih (`KwpLink::isReadOnly`), sve ostalo se odbija prije s
 | Automatsko prepoznavanje, skeniranje, dva adaptera | samo na virtualnom CAN-u |
 | Dijagnostičke zone motora i ABS-a | samo na virtualnom CAN-u |
 | Vrijednosti uživo ostalih računala | samo na virtualnom CAN-u |
+| Brisanje grešaka | samo na virtualnom CAN-u |
 
 Rađeno za jedan auto: BSI 9664058780, motor Delphi DCM3.4, ABS Bosch ESP 8.1. Na drugim PSA autima iz
 tog doba (AEE2004) dio će možda raditi, ali nije isprobano. Raspored parametara čita se iz samog
@@ -94,11 +98,19 @@ drugi par i aplikacija će ga sama naći; s dva rade oba para odjednom, svejedno
 
 | Stranica | Sadržaj |
 |---|---|
+| Računala i greške | skeniranje; za odabrano računalo čitanje i brisanje grešaka, parametri uživo i graf |
 | Pregled | odabrani parametri; dodaješ ih znakom ☆ na stranici Parametri |
 | Parametri | sve vrijednosti s tražilicom; „Čitaj samo ovu grupu“ ubrzava osvježavanje |
 | Promjene | što se kada promijenilo, uz vlastite oznake |
 | Graf | jedan graf po mjerenju; dodaješ ih znakom ∿ na stranici Parametri |
-| Računala i greške | skeniranje; za odabrano računalo greške, vrijednosti uživo i graf |
+
+**SYSTEM SCAN.** Odaberi CAN_1 (6/14) ili CAN_2 (3/8). Aplikacija se po potrebi sama spoji, pričeka taj par
+i skenira ga. Završeno skeniranje zamijeni spremljeni popis samo za taj par; prekinuto ga ne zamjenjuje.
+VIN se na 3/8 pročita sam iz BSI-a, a na 6/14 ga upiši. Ako skeniraš prije nego se VIN zna, popis se
+spremi čim ga upišeš. Sljedeći put učitaj auto po VIN-u i klikni **Spoji**, bez skeniranja.
+
+**Brisanje grešaka.** Kontakt uključen, motor ugašen, auto stoji. Greške se prvo pročitaju i zapišu; ako se
+ne mogu pročitati, ne brišu se. Greška koja se odmah vrati znači da je kvar i dalje prisutan.
 
 **Vrijednosti uživo.** Raspored podataka ovisi o softveru računala. Ako je broj softvera na popisu,
 vrijednosti se čitaju po njegovu rasporedu. Ako nije, raspored se bira po duljini odgovora, a aplikacija
@@ -109,7 +121,8 @@ Opcije naredbenog retka: `./build/p407 --help`.
 
 Gdje se što sprema:
 
-- `~/.local/share/p407/p407/`: raspored parametara BSI-a i povijest grešaka
+- `~/.local/share/p407/p407/`: raspored parametara BSI-a
+- `~/.p407diag/auti/`: `<VIN>.json` (popis računala) i `<VIN>_greske.jsonl` (povijest grešaka)
 - `Dokumenti/p407/`: CSV snimke (početno stanje pa promjene; bez VIN-a i konfiguracije)
 
 ## Rad bez auta i testovi
